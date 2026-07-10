@@ -127,7 +127,7 @@ public protocol Backend {
 }
 
 @inlinable
-func _rethrowBody<Result, BodyFailure: Error>(
+package func _rethrowBody<Result, BodyFailure: Error>(
     _ operation: () async throws(ExecutionError<BodyFailure, Never>) -> Result
 ) async throws(BodyFailure) -> Result {
     do {
@@ -143,7 +143,7 @@ func _rethrowBody<Result, BodyFailure: Error>(
 }
 
 @inlinable
-func _rethrowBackend<Result, BackendFailure: Error>(
+package func _rethrowBackend<Result, BackendFailure: Error>(
     _ operation: () async throws(ExecutionError<Never, BackendFailure>) -> Result
 ) async throws(BackendFailure) -> Result {
     do {
@@ -159,7 +159,7 @@ func _rethrowBackend<Result, BackendFailure: Error>(
 }
 
 @inlinable
-func _rethrowNever<Result>(
+package func _rethrowNever<Result>(
     _ operation: () async throws(ExecutionError<Never, Never>) -> Result
 ) async -> Result {
     do {

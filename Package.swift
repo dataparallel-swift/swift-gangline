@@ -7,10 +7,17 @@ let package = Package(
     name: "swift-gangline",
     platforms: [.macOS("26.0")], // InlineArray, value generics
     products: [
+        .library(name: "Gangline",           targets: ["Gangline"]),
         .library(name: "GanglineCore",       targets: ["GanglineCore"]),
         .library(name: "GanglineSequential", targets: ["GanglineSequential"]),
     ],
     targets: [
+        .target(
+            name: "Gangline",
+            dependencies: [
+                "GanglineCore",
+            ]
+        ),
         .target(
             name: "GanglineCore"
         ),
@@ -18,6 +25,13 @@ let package = Package(
             name: "GanglineSequential",
             dependencies: [
                 "GanglineCore",
+            ]
+        ),
+        .testTarget(
+            name: "GanglineTests",
+            dependencies: [
+                "Gangline",
+                "GanglineSequential",
             ]
         ),
         .testTarget(

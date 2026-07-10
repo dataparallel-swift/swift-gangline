@@ -116,3 +116,6 @@ Backend contract, in short:
 - calls may run concurrently and in any order;
 - returning or throwing is a completion barrier for every body call that did
   start.
+
+`GanglineSequential.Seq` is the reference implementation. It visits indexes in
+row-major order on the current task.

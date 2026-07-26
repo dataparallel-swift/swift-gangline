@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  formatting:
+    name: SwiftFormat
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Verify SwiftFormat version
+        run: test "$(swiftformat --version)" = "0.62.1"
+      - name: Check formatting
+        run: >-
+          swiftformat
+          --lint .
+          --reporter github-actions-log
+          --cache ignore
+
+  linux:
+    name: Linux / Swift ${{ matrix.swift }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        swift:
+          - "6.2.4"
+          - "6.3.3"
+    container:
+      image: docker.io/library/swift:${{ matrix.swift }}-jammy
+    steps:
+      - uses: actions/checkout@v7
+      - name: Report toolchain
+        run: swift --version
+      - name: Test debug
+        run: swift test --scratch-path /tmp/swift-gangline-debug
+      - name: Test release
+        run: swift test -c release --scratch-path /tmp/swift-gangline-release
+
+  macos:
+    name: macOS / Xcode ${{ matrix.xcode }}
+    runs-on: macos-26
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        xcode:
+          - "26.1.1"
+          - "26.3"
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+      - name: Report toolchain
+        run: swift --version
+      - name: Test debug
+        run: swift test --scratch-path "$RUNNER_TEMP/swift-gangline-debug"
+      - name: Test release
+        run: swift test -c release --scratch-path "$RUNNER_TEMP/swift-gangline-release"
+
+  thread-sanitizer:
+    name: Linux / ThreadSanitizer
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      # TSan needs space for its shadow mapping on the hosted VM. Keep
+      # Docker's default sandbox and adjust only this runner's mmap entropy.
+      - name: Set a compatible address layout for ThreadSanitizer
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+      - name: Run tests under ThreadSanitizer
+        run: |
+          docker run --rm \
+            --user "$(id -u):$(id -g)" --env HOME=/tmp \
+            --volume "$GITHUB_WORKSPACE:/workspace" --workdir /workspace \
+            docker.io/library/swift:6.3.3-jammy \
+            swift test --sanitize thread --scratch-path /tmp/swift-gangline-tsan
+
+  address-sanitizer:
+    name: Linux / AddressSanitizer
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: docker.io/library/swift:6.3.3-jammy
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run tests under AddressSanitizer
+        # The empty XCTest compatibility run leaks in Swift 6.3.3's libXCTest.
+        run: >-
+          swift test
+          --sanitize address
+          --disable-xctest
+          --scratch-path /tmp/swift-gangline-asan
+
+  documentation:
+    name: Documentation
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build documentation
+        env:
+          DOCC_BUILD_DIR: ${{ runner.temp }}/swift-gangline-docs
+        run: scripts/build-docs.sh

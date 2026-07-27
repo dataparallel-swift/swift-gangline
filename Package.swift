@@ -47,6 +47,14 @@ let package = Package(
                 "GanglineSequential",
             ]
         ),
+        .testTarget(
+            name: "GanglineDocumentationTests",
+            dependencies: [
+                "Gangline",
+                "GanglineSequential",
+            ],
+            path: "Snippets"
+        ),
     ],
     swiftLanguageModes: [.v6]
 )

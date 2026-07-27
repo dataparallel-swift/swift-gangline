@@ -18,7 +18,9 @@
 /// plus a function that consumes one indexed value:
 ///
 /// ```swift
-/// Push<Rank, Failure, Element> = Shape<Rank> + (Index<Rank>, Element) throws(Failure) -> Void
+/// Push<Rank, Failure, Element>
+///     = Shape<Rank>
+///     + (Index<Rank>, Element) throws(Failure) -> Void
 /// ```
 ///
 /// Constructing a `Push` only describes where values should go. No source is

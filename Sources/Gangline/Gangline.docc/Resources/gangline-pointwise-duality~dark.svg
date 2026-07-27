@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="360" viewBox="0 0 960 360" role="img" aria-labelledby="title description">
+  <title id="title">Pull map and Push contramap</title>
+  <desc id="description">Pull map produces a Pull of B from a Pull of A. Push contramap produces a Push of B that transforms B into A before the Push of A consumes it.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 Z" fill="#d8dee6"/>
+    </marker>
+    <style>
+      .background { fill: #171a1f; }
+      .node { fill: #23272e; stroke-width: 2; }
+      .source { fill: #15372b; stroke: #58c995; }
+      .transform { fill: #182f50; stroke: #72a9ef; }
+      .sink { fill: #482521; stroke: #ef8879; }
+      .value { stroke: #9aa4af; }
+      .flow { fill: none; stroke: #d8dee6; stroke-width: 2.5; marker-end: url(#arrow); }
+      .index { fill: none; stroke: #a5afb9; stroke-width: 2; stroke-dasharray: 7 6; marker-end: url(#arrow); }
+      .label { fill: #f3f5f7; font: 600 17px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; text-anchor: middle; }
+      .detail { fill: #bdc5ce; font: 14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; text-anchor: middle; }
+      .heading { fill: #f3f5f7; font: 600 18px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    </style>
+  </defs>
+  <rect class="background" width="960" height="360" rx="8"/>
+
+  <text class="heading" x="34" y="45">Pull.map</text>
+  <rect class="node value" x="55" y="76" width="110" height="64" rx="6"/>
+  <text class="label" x="110" y="114">Index</text>
+  <rect class="node source" x="240" y="76" width="150" height="64" rx="6"/>
+  <text class="label" x="315" y="104">Pull&lt;A&gt;</text>
+  <text class="detail" x="315" y="126">produce A</text>
+  <rect class="node transform" x="465" y="76" width="150" height="64" rx="6"/>
+  <text class="label" x="540" y="104">map f</text>
+  <text class="detail" x="540" y="126">A -&gt; B</text>
+  <rect class="node source" x="690" y="76" width="150" height="64" rx="6"/>
+  <text class="label" x="765" y="104">Pull&lt;B&gt;</text>
+  <text class="detail" x="765" y="126">lazy result</text>
+  <path class="index" d="M165 108 L238 108"/>
+  <path class="flow" d="M390 108 L463 108"/>
+  <path class="flow" d="M615 108 L688 108"/>
+
+  <line x1="34" y1="180" x2="926" y2="180" stroke="#3d444d" stroke-width="1"/>
+
+  <text class="heading" x="34" y="220">Push.contramap</text>
+  <rect class="node sink" x="55" y="250" width="110" height="64" rx="6"/>
+  <text class="label" x="110" y="278">Push&lt;B&gt;</text>
+  <text class="detail" x="110" y="300">lazy result</text>
+  <rect class="node transform" x="270" y="250" width="150" height="64" rx="6"/>
+  <text class="label" x="345" y="278">contramap f</text>
+  <text class="detail" x="345" y="300">B -&gt; A</text>
+  <rect class="node sink" x="535" y="250" width="150" height="64" rx="6"/>
+  <text class="label" x="610" y="278">Push&lt;A&gt;</text>
+  <text class="detail" x="610" y="300">consume A</text>
+  <rect class="node value" x="780" y="250" width="110" height="64" rx="6"/>
+  <text class="label" x="835" y="288">Effect</text>
+  <path class="flow" d="M165 282 L268 282"/>
+  <path class="flow" d="M420 282 L533 282"/>
+  <path class="flow" d="M685 282 L778 282"/>
+</svg>

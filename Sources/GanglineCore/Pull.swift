@@ -17,7 +17,9 @@
 /// A `Pull` represents an array as a shape plus a function from index to value:
 ///
 /// ```swift
-/// Pull<Rank, Failure, Element> = Shape<Rank> + (Index<Rank>) throws(Failure) -> Element
+/// Pull<Rank, Failure, Element>
+///     = Shape<Rank>
+///     + (Index<Rank>) throws(Failure) -> Element
 /// ```
 ///
 /// Constructing a `Pull` does not compute or allocate an output array. The
@@ -172,6 +174,8 @@ public struct Pull<let Rank: Int, Failure: Error, Element>: Sendable {
     }
 
     /// Assigns every element using a backend that cannot fail independently.
+    ///
+    /// Specialisation of ``drain(into:using:)-9caq7``
     @inlinable
     public func drain<B: Backend>(
         into buffer: UnsafeMutableBufferPointer<Element>,
@@ -184,6 +188,8 @@ public struct Pull<let Rank: Int, Failure: Error, Element>: Sendable {
 
     /// Assigns every element from a source that cannot fail using a potentially
     /// failing backend.
+    ///
+    /// Specialisation of ``drain(into:using:)-9caq7``
     @inlinable
     public func drain<B: Backend>(
         into buffer: UnsafeMutableBufferPointer<Element>,
@@ -195,6 +201,8 @@ public struct Pull<let Rank: Int, Failure: Error, Element>: Sendable {
     }
 
     /// Assigns every element when neither the source nor backend can fail.
+    ///
+    /// Specialisation of ``drain(into:using:)-9caq7``
     @inlinable
     public func drain<B: Backend>(
         into buffer: UnsafeMutableBufferPointer<Element>,
@@ -233,6 +241,8 @@ public struct Pull<let Rank: Int, Failure: Error, Element>: Sendable {
     }
 
     /// Initializes every element using a backend that cannot fail independently.
+    ///
+    /// Specialisation of ``drain(initializing:using:)-xivv``.
     @inlinable
     public func drain<B: Backend>(
         initializing buffer: UnsafeMutableBufferPointer<Element>,
@@ -244,6 +254,8 @@ public struct Pull<let Rank: Int, Failure: Error, Element>: Sendable {
     }
 
     /// Initializes every element from a source that cannot fail.
+    ///
+    /// Specialisation of ``drain(initializing:using:)-xivv``.
     @inlinable
     public func drain<B: Backend>(
         initializing buffer: UnsafeMutableBufferPointer<Element>,
@@ -255,6 +267,8 @@ public struct Pull<let Rank: Int, Failure: Error, Element>: Sendable {
     }
 
     /// Initializes every element when neither the source nor backend can fail.
+    ///
+    /// Specialisation of ``drain(initializing:using:)-xivv``.
     @inlinable
     public func drain<B: Backend>(
         initializing buffer: UnsafeMutableBufferPointer<Element>,
@@ -269,7 +283,7 @@ public struct Pull<let Rank: Int, Failure: Error, Element>: Sendable {
 public extension Pull where Failure == Never {
     /// Creates a non-throwing source from an explicit shape and producer.
     ///
-    /// This overload lets the common non-throwing case infer `Failure == Never`.
+    /// Specialisation of ``init(shape:produce:)-5obwe``.
     @inlinable
     init(shape: Shape<Rank>, produce: @Sendable @escaping (Index<Rank>) -> Element) {
         self.shape = shape

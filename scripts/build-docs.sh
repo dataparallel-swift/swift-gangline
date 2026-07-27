@@ -6,11 +6,19 @@ readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly REPOSITORY_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 readonly DOCC_BUILD_DIR="${DOCC_BUILD_DIR:-"$REPOSITORY_ROOT/.build/docc"}"
 readonly SYMBOL_GRAPH_DIR="$DOCC_BUILD_DIR/symbol-graphs"
-readonly CATALOG_DIR="$DOCC_BUILD_DIR/Empty.docc"
+readonly ARCHIVE_DIR="$DOCC_BUILD_DIR/archives"
+readonly GANGLINE_CATALOG="$REPOSITORY_ROOT/Sources/Gangline/Gangline.docc"
+readonly CORE_CATALOG="$REPOSITORY_ROOT/Sources/GanglineCore/GanglineCore.docc"
+readonly SEQUENTIAL_CATALOG="$REPOSITORY_ROOT/Sources/GanglineSequential/GanglineSequential.docc"
+readonly GANGLINE_ARCHIVE="$ARCHIVE_DIR/Gangline.doccarchive"
+readonly CORE_ARCHIVE="$ARCHIVE_DIR/GanglineCore.doccarchive"
+readonly SEQUENTIAL_ARCHIVE="$ARCHIVE_DIR/GanglineSequential.doccarchive"
+readonly MERGED_ARCHIVE="$DOCC_BUILD_DIR/Gangline.doccarchive"
 readonly OUTPUT_DIR="$DOCC_BUILD_DIR/html"
 readonly SCRATCH_DIR="$DOCC_BUILD_DIR/swiftpm"
+readonly EXAMPLE_SCRATCH_DIR="$DOCC_BUILD_DIR/examples-swiftpm"
+readonly SNIPPET_DIR="$REPOSITORY_ROOT/Snippets"
 readonly DOCC_PORT="${DOCC_PORT:-0}"
-readonly DOCUMENTATION_TARGETS=("Gangline" "GanglineSequential")
 readonly DOCUMENTATION_MODULES=("gangline" "ganglinecore" "ganglinesequential")
 
 usage() {
@@ -62,29 +70,125 @@ if ! xcrun --find docc >/dev/null; then
   exit 1
 fi
 
+readonly SNIPPET_EXTRACT="$(dirname "$(xcrun --find swiftc)")/snippet-extract"
+if [[ ! -x "$SNIPPET_EXTRACT" ]]; then
+  echo "error: snippet-extract was not found in the active Xcode toolchain" >&2
+  exit 1
+fi
+
+for catalog in "$GANGLINE_CATALOG" "$CORE_CATALOG" "$SEQUENTIAL_CATALOG"; do
+  if [[ ! -d "$catalog" ]]; then
+    echo "error: documentation catalog was not found at $catalog" >&2
+    exit 1
+  fi
+done
+
 # Symbol graphs are emitted during compilation, so their scratch state must be
 # cleared with them to prevent an incremental build from producing an empty archive.
-rm -rf "$SYMBOL_GRAPH_DIR" "$CATALOG_DIR" "$OUTPUT_DIR" "$SCRATCH_DIR"
-mkdir -p "$SYMBOL_GRAPH_DIR" "$CATALOG_DIR"
+rm -rf \
+  "$SYMBOL_GRAPH_DIR" \
+  "$ARCHIVE_DIR" \
+  "$MERGED_ARCHIVE" \
+  "$OUTPUT_DIR" \
+  "$SCRATCH_DIR" \
+  "$EXAMPLE_SCRATCH_DIR"
+mkdir -p "$SYMBOL_GRAPH_DIR" "$ARCHIVE_DIR"
 
-for target in "${DOCUMENTATION_TARGETS[@]}"; do
+swift test \
+  --package-path "$REPOSITORY_ROOT" \
+  --scratch-path "$EXAMPLE_SCRATCH_DIR" \
+  --filter GanglineDocumentationTests
+
+build_symbol_graph() {
+  local target="$1"
+  local output="$SYMBOL_GRAPH_DIR/$target"
+  mkdir -p "$output"
   swift build \
     --package-path "$REPOSITORY_ROOT" \
-    --scratch-path "$SCRATCH_DIR" \
+    --scratch-path "$SCRATCH_DIR/$target" \
     --target "$target" \
     -Xswiftc -emit-symbol-graph \
     -Xswiftc -emit-symbol-graph-dir \
-    -Xswiftc "$SYMBOL_GRAPH_DIR"
-done
+    -Xswiftc "$output"
 
-xcrun docc convert "$CATALOG_DIR" \
-  --additional-symbol-graph-dir "$SYMBOL_GRAPH_DIR" \
-  --fallback-display-name Gangline \
-  --fallback-bundle-identifier org.dataparallel-swift.gangline \
-  --fallback-default-module-kind framework \
-  --output-dir "$OUTPUT_DIR" \
-  --transform-for-static-hosting \
-  --warnings-as-errors
+  find "$output" \
+    -type f \
+    -name '*.symbols.json' \
+    ! -name "$target.symbols.json" \
+    ! -name "$target@*.symbols.json" \
+    -delete
+}
+
+build_symbol_graph GanglineCore
+build_symbol_graph GanglineSequential
+build_symbol_graph Gangline
+
+snippet_files=("$SNIPPET_DIR"/*.swift)
+if [[ ! -e "${snippet_files[0]}" ]]; then
+  echo "error: no documentation snippets were found at $SNIPPET_DIR" >&2
+  exit 1
+fi
+
+"$SNIPPET_EXTRACT" \
+  --output "$SYMBOL_GRAPH_DIR/Gangline/swift-gangline-snippets.symbols.json" \
+  --module-name swift-gangline \
+  "${snippet_files[@]}"
+
+convert_module() {
+  local catalog="$1"
+  local symbol_graphs="$2"
+  local display_name="$3"
+  local bundle_identifier="$4"
+  local output="$5"
+  shift 5
+
+  xcrun docc convert "$catalog" \
+    --additional-symbol-graph-dir "$symbol_graphs" \
+    --fallback-display-name "$display_name" \
+    --fallback-bundle-identifier "$bundle_identifier" \
+    --fallback-default-module-kind framework \
+    --output-dir "$output" \
+    --enable-experimental-external-link-support \
+    --enable-experimental-overloaded-symbol-presentation \
+    --warnings-as-errors \
+    "$@"
+}
+
+convert_module \
+  "$CORE_CATALOG" \
+  "$SYMBOL_GRAPH_DIR/GanglineCore" \
+  GanglineCore \
+  org.dataparallel-swift.ganglinecore \
+  "$CORE_ARCHIVE"
+
+convert_module \
+  "$SEQUENTIAL_CATALOG" \
+  "$SYMBOL_GRAPH_DIR/GanglineSequential" \
+  GanglineSequential \
+  org.dataparallel-swift.ganglinesequential \
+  "$SEQUENTIAL_ARCHIVE" \
+  --dependency "$CORE_ARCHIVE"
+
+convert_module \
+  "$GANGLINE_CATALOG" \
+  "$SYMBOL_GRAPH_DIR/Gangline" \
+  Gangline \
+  org.dataparallel-swift.gangline \
+  "$GANGLINE_ARCHIVE" \
+  --dependency "$CORE_ARCHIVE"
+
+xcrun docc merge \
+  "$GANGLINE_ARCHIVE" \
+  "$CORE_ARCHIVE" \
+  "$SEQUENTIAL_ARCHIVE" \
+  --synthesized-landing-page-name Gangline \
+  --synthesized-landing-page-kind Package \
+  --synthesized-landing-page-topics-style detailedGrid \
+  --output-path "$MERGED_ARCHIVE"
+
+xcrun docc process-archive transform-for-static-hosting \
+  "$MERGED_ARCHIVE" \
+  --output-path "$OUTPUT_DIR"
 
 echo "Generated documentation at $OUTPUT_DIR"
 
@@ -117,6 +221,7 @@ handler = partial(NoCacheHandler, directory=directory)
 with ThreadingHTTPServer(("127.0.0.1", port), handler) as server:
     host, selected_port = server.server_address
     print("Serving documentation:", flush=True)
+    print(f"  http://{host}:{selected_port}/documentation/", flush=True)
     for module in modules:
         print(
             f"  http://{host}:{selected_port}/documentation/{module}/",

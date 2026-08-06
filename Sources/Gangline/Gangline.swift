@@ -12,4 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+// Swift has no supported spelling for re-exporting every declaration from a
+// dependency. Keep this intentional underscored import covered by the external
+// consumer tests in Tests/ExternalConsumers.
 @_exported import GanglineCore

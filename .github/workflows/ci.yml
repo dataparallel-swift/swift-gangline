@@ -47,6 +47,8 @@ jobs:
         run: swift --version
       - name: Test debug
         run: swift test --scratch-path /tmp/swift-gangline-debug
+      - name: Test external consumers
+        run: scripts/test-consumers.sh
       - name: Test release
         run: swift test -c release --scratch-path /tmp/swift-gangline-release
 
@@ -68,6 +70,10 @@ jobs:
         run: swift --version
       - name: Test debug
         run: swift test --scratch-path "$RUNNER_TEMP/swift-gangline-debug"
+      - name: Test external consumers
+        env:
+          GANGLINE_CONSUMER_SCRATCH_PATH: ${{ runner.temp }}/swift-gangline-consumers
+        run: scripts/test-consumers.sh
       - name: Test release
         run: swift test -c release --scratch-path "$RUNNER_TEMP/swift-gangline-release"
 

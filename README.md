@@ -71,6 +71,12 @@ Run the package tests with:
 swift test
 ```
 
+Check the three public products from an external package boundary with:
+
+```console
+scripts/test-consumers.sh
+```
+
 CI additionally tests release builds on macOS and Linux, runs the Linux suite
 under ThreadSanitizer, checks SwiftFormat, and builds the documentation with
 warnings treated as errors.

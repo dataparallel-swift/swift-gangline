@@ -37,9 +37,11 @@ extension ExecutionError: Equatable where BodyFailure: Equatable, BackendFailure
 
 /// The interface to a specific data-parallel executor. Multiple backends can
 /// coexist within a single program and are chosen per call site at compile
-/// time.
+/// time. The conforming type provides a static implementation identity, while
+/// ``Context`` carries the runtime-selected executor, device, stream, or other
+/// configuration for one execution.
 ///
-/// A production backend must make its ``parallelFor(_:_:)`` implementation
+/// A production backend must make its ``parallelFor(_:with:_:)`` implementation
 /// available for cross-module specialization, normally by declaring the
 /// witness `@inlinable`. Gangline passes the fused pipeline to this method as
 /// `body`; if the implementation is opaque at the terminal call site, the
@@ -60,6 +62,25 @@ public protocol Backend {
     /// cancellation must represent cancellation in this type; a backend whose
     /// failure is `Never` necessarily ignores task cancellation.
     associatedtype Failure: Error
+
+    /// Runtime state used for one execution.
+    ///
+    /// A context may identify a CPU pool and scheduling policy, a GPU device and
+    /// stream, or another backend-specific execution environment. It must be
+    /// safe to transfer across concurrency domains. The backend borrows it for
+    /// the duration of ``parallelFor(_:with:_:)`` and must not retain it after
+    /// that call returns or throws.
+    ///
+    /// Stateless backends use the default `Void` context.
+    associatedtype Context: Sendable = Void
+
+    /// The context used when a caller does not supply one explicitly.
+    ///
+    /// Obtaining this value must not fail. A backend that activates or acquires
+    /// resources lazily performs that work in ``parallelFor(_:with:_:)`` and
+    /// reports failures through ``Failure``. The default may be shared, but it
+    /// must remain safe when independent terminal calls overlap.
+    static var defaultContext: Context { get }
 
     /// Executes a closure in data-parallel over every index in `shape`.
     ///
@@ -122,8 +143,32 @@ public protocol Backend {
     /// `BodyFailure == Never` rules out `.body`.
     static func parallelFor<let Rank: Int, BodyFailure: Error>(
         _ shape: Shape<Rank>,
+        with context: borrowing Context,
         _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
     ) async throws(ExecutionError<BodyFailure, Failure>)
+}
+
+public extension Backend where Context == Void {
+    /// The empty context used by a stateless backend.
+    @inlinable
+    static var defaultContext: Void {
+        ()
+    }
+}
+
+public extension Backend {
+    /// Executes over every index using ``defaultContext``.
+    ///
+    /// This convenience preserves the context-free spelling for backends with a
+    /// useful default. Terminals pass their selected context directly to the
+    /// context-taking protocol requirement.
+    @inlinable
+    static func parallelFor<let Rank: Int, BodyFailure: Error>(
+        _ shape: Shape<Rank>,
+        _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
+    ) async throws(ExecutionError<BodyFailure, Failure>) {
+        try await parallelFor(shape, with: defaultContext, body)
+    }
 }
 
 @inlinable

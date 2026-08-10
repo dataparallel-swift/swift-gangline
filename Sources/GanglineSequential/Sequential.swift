@@ -20,15 +20,18 @@ import GanglineCore
 /// for tests, debugging, and as the semantic reference for concurrent backends.
 /// It deliberately ignores task cancellation, runs the complete shape, and
 /// retains `Failure == Never`; use a cancellation-aware backend when cooperative
-/// cancellation is required.
+/// cancellation is required. Its `Backend.Context` is `Void`, so omitted
+/// contexts have no runtime payload.
 public enum Seq: Backend {
     public typealias Failure = Never
+    public typealias Context = Void
 
     /// Runs `body` once for each index in `shape`, in row-major order, without
     /// observing task cancellation.
     @inlinable
     public static func parallelFor<let Rank: Int, BodyFailure: Error>(
         _ shape: Shape<Rank>,
+        with _: borrowing Context,
         _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
     ) async throws(ExecutionError<BodyFailure, Never>) {
         var ix = Index<Rank>(repeating: 0)

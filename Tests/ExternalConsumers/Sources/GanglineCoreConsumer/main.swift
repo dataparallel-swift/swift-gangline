@@ -14,8 +14,33 @@
 
 import GanglineCore
 
+private enum ConsumerBackend: Backend {
+    typealias Failure = Never
+
+    static func parallelFor<let Rank: Int, BodyFailure: Error>(
+        _ shape: Shape<Rank>,
+        with _: borrowing Void,
+        _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
+    ) async throws(ExecutionError<BodyFailure, Never>) {
+        for linear in 0 ..< shape.size {
+            do {
+                try body(shape.delinearize(linear))
+            } catch {
+                throw .body(error)
+            }
+        }
+    }
+}
+
 let shape = Shape<1>([3])
 let source = Pull(shape: shape) { $0[0] * 2 }
 
 precondition(source.shape == shape)
 precondition(source.produce(at: [2]) == 4)
+
+let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: shape.size)
+buffer.initialize(repeating: 0)
+await source.drain(into: buffer, using: ConsumerBackend.self)
+precondition(Array(buffer) == [0, 2, 4])
+buffer.deinitialize()
+buffer.deallocate()

@@ -7,13 +7,24 @@ See where lazy composition ends and backend-driven work begins.
 Gangline's non-terminal combinators compose producer and consumer functions.
 Mapping, zipping, slicing, reshaping, and routing do not allocate an output
 array or launch work. A terminal operation passes the final shape and fused
-body to `Backend.parallelFor(_:_:)`.
+body to `Backend.parallelFor(_:with:_:)`.
 
 The rule is: **fuse within an index-local pipeline; materialize at a barrier**.
 Future collective operations such as reductions, scans, filters, and partitions
 will form barriers because one output may depend on work from several indexes.
 
 ### Backend Semantics
+
+A backend type is the statically selected implementation identity. Its
+associated `Context` carries runtime state such as a CPU pool, scheduling
+policy, device, stream, allocator, or cache. This separation lets independently
+configured contexts of one backend coexist while preserving an explicit static
+boundary for compiler lowering.
+
+Terminals use `Backend.defaultContext` when their trailing `with:` argument is
+omitted. Stateless backends use `Context == Void`, so this default carries no
+runtime payload. Stateful backends can expose their usual process or device
+context while still accepting an explicit context at a call site.
 
 On success, a backend invokes the body exactly once for every index in the
 shape. Calls may run concurrently and in any order. On failure, an index is

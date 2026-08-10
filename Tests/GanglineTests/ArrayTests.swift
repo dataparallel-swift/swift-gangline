@@ -28,11 +28,27 @@ private enum ArrayBackendFailure: Error, Equatable, Sendable {
 private enum ArrayFailingBackend: Backend {
     typealias Failure = ArrayBackendFailure
 
+    struct Context: Sendable {
+        let shouldFail: Bool
+    }
+
+    static let defaultContext = Context(shouldFail: true)
+
     static func parallelFor<let Rank: Int, BodyFailure: Error>(
-        _: Shape<Rank>,
-        _: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
+        _ shape: Shape<Rank>,
+        with context: borrowing Context,
+        _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
     ) async throws(ExecutionError<BodyFailure, ArrayBackendFailure>) {
-        throw .backend(.unavailable)
+        if context.shouldFail {
+            throw .backend(.unavailable)
+        }
+        for linear in 0 ..< shape.size {
+            do {
+                try body(shape.delinearize(linear))
+            } catch {
+                throw .body(error)
+            }
+        }
     }
 }
 
@@ -72,6 +88,7 @@ private enum ArrayTaskGroupBackend: Backend {
 
     static func parallelFor<let Rank: Int, BodyFailure: Error>(
         _ shape: Shape<Rank>,
+        with _: borrowing Void,
         _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
     ) async throws(ExecutionError<BodyFailure, Never>) {
         if let bodyFailure = await runArrayBodiesConcurrently(shape, count: shape.size, body) {
@@ -85,6 +102,7 @@ private enum ArrayPartiallyFailingBackend: Backend {
 
     static func parallelFor<let Rank: Int, BodyFailure: Error>(
         _ shape: Shape<Rank>,
+        with _: borrowing Void,
         _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
     ) async throws(ExecutionError<BodyFailure, ArrayBackendFailure>) {
         let completedCount = min(shape.size, max(1, shape.size / 2))
@@ -100,6 +118,7 @@ private enum ArrayUnexpectedBackend: Backend {
 
     static func parallelFor<let Rank: Int, BodyFailure: Error>(
         _: Shape<Rank>,
+        with _: borrowing Void,
         _: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
     ) async throws(ExecutionError<BodyFailure, Never>) {
         preconditionFailure("empty Array materialization must not launch the backend")
@@ -141,6 +160,39 @@ struct ArrayTests {
 
         let values = await Array(pull, using: Seq.self)
         #expect(values == [0, 1, 2, 10, 11, 12])
+    }
+
+    @Test func initUsesExplicitBackendContext() async throws {
+        let source = Pull(from: [1, 2, 3])
+
+        let values = try await Array(
+            source,
+            using: ArrayFailingBackend.self,
+            with: ArrayFailingBackend.Context(shouldFail: false)
+        )
+
+        #expect(values == [1, 2, 3])
+    }
+
+    @Test func nontrivialInitUsesExplicitBackendContext() async throws {
+        let lifetime = LifetimeState()
+        let source = Pull(shape: Shape([2])) { index in
+            TrackedElement(index[0], lifetime: lifetime)
+        }
+
+        var values: [TrackedElement]? = try await Array(
+            source,
+            using: ArrayFailingBackend.self,
+            with: ArrayFailingBackend.Context(shouldFail: false)
+        )
+
+        #expect(values?.map(\.value) == [0, 1])
+        withExtendedLifetime(values) {
+            #expect(lifetime.constructions.load(ordering: .relaxed) == 2)
+            #expect(lifetime.destructions.load(ordering: .relaxed) == 0)
+        }
+        values = nil
+        #expect(lifetime.destructions.load(ordering: .relaxed) == 2)
     }
 
     @Test func initMaterializesCustomBitwiseCopyableElements() async {

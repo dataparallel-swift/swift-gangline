@@ -29,11 +29,27 @@ private typealias FallibleTestBackend = ReferenceSequentialBackend<BackendFailur
 private enum FailingBackend: Backend {
     typealias Failure = BackendFailure
 
+    struct Context: Sendable {
+        let shouldFail: Bool
+    }
+
+    static let defaultContext = Context(shouldFail: true)
+
     static func parallelFor<let Rank: Int, BodyFailure: Error>(
-        _: Shape<Rank>,
-        _: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
+        _ shape: Shape<Rank>,
+        with context: borrowing Context,
+        _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
     ) async throws(ExecutionError<BodyFailure, BackendFailure>) {
-        throw .backend(.unavailable)
+        if context.shouldFail {
+            throw .backend(.unavailable)
+        }
+        for linear in 0 ..< shape.size {
+            do {
+                try body(shape.delinearize(linear))
+            } catch {
+                throw .body(error)
+            }
+        }
     }
 }
 
@@ -142,6 +158,43 @@ struct TypedFailureTests {
         await #expect(throws: ExecutionError<SourceFailure, BackendFailure>.backend(.unavailable)) {
             try await source.drain(into: buffer, using: FailingBackend.self)
         }
+    }
+
+    @Test func explicitContextOverridesBackendDefault() async throws {
+        let source = Pull(shape: Shape([2])) { $0[0] + 1 }
+        let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 2)
+        buffer.initialize(repeating: 0)
+        defer {
+            buffer.deinitialize()
+            buffer.deallocate()
+        }
+
+        try await source.drain(
+            into: buffer,
+            using: FailingBackend.self,
+            with: FailingBackend.Context(shouldFail: false)
+        )
+
+        #expect(Array(buffer) == [1, 2])
+    }
+
+    @Test func pushDrainForwardsExplicitBackendContext() async throws {
+        let source = Pull(shape: Shape([2])) { $0[0] + 3 }
+        let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 2)
+        buffer.initialize(repeating: 0)
+        defer {
+            buffer.deinitialize()
+            buffer.deallocate()
+        }
+        let sink = Push(shape: source.shape, into: buffer)
+
+        try await sink.drain(
+            from: source,
+            using: FailingBackend.self,
+            with: FailingBackend.Context(shouldFail: false)
+        )
+
+        #expect(Array(buffer) == [3, 4])
     }
 
     @Test func nonthrowingBodyExposesOnlyBackendFailure() async {

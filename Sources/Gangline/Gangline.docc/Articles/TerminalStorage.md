@@ -5,7 +5,7 @@ Choose between owned materialization and explicit raw-buffer terminals.
 ## Overview
 
 For ordinary host-side use, materialize a source with
-`Array.init(_:using:)`. The initializer owns temporary storage across the
+`Array.init(_:using:with:)`. The initializer owns temporary storage across the
 asynchronous backend call and returns elements in row-major order.
 
 ```swift
@@ -27,17 +27,18 @@ therefore cannot initialize that final storage directly: it allocates scratch
 storage, awaits the backend, allocates the Array, and moves every element into
 the Array in a second pass.
 
-This means `Array.init(_:using:)` uses O(*n*) temporary element storage and pays
-for one full move in addition to source evaluation. For nontrivial elements it
-also allocates and writes an O(*n*) Boolean initialization map so a failed
+This means `Array.init(_:using:with:)` uses O(*n*) temporary element storage and
+pays for one full move in addition to source evaluation. For nontrivial elements
+it also allocates and writes an O(*n*) Boolean initialization map so a failed
 execution can destroy exactly the slots that completed. The `BitwiseCopyable`
 specialization omits that map, but not the element scratch allocation or move.
 Empty sources return `[]` without allocating scratch or launching the backend.
 
-Use `Pull.drain(into:using:)` or `Pull.drain(initializing:using:)` with suitably
-managed storage when this extra allocation and pass matter. A future owned
-storage abstraction is intended to provide an ergonomic zero-copy result for
-backends whose storage can outlive the asynchronous launch.
+Use `Pull.drain(into:using:with:)` or
+`Pull.drain(initializing:using:with:)` with suitably managed storage when this
+extra allocation and pass matter. A future owned storage abstraction is
+intended to provide an ergonomic zero-copy result for backends whose storage
+can outlive the asynchronous launch.
 
 ### Read Borrowed Storage
 
@@ -52,17 +53,17 @@ Multiple evaluations observe the current contents rather than a snapshot.
 
 ### Assign Initialized Storage
 
-`Pull.drain(into:using:)` assigns into a buffer that already contains exactly
-`shape.size` initialized elements. Assignment is not initialization, including
-for primitive types. If execution fails, some slots may contain new values and
-others their previous values, but normal destruction of the entire buffer
-remains valid.
+`Pull.drain(into:using:with:)` assigns into a buffer that already contains
+exactly `shape.size` initialized elements. Assignment is not initialization,
+including for primitive types. If execution fails, some slots may contain new
+values and others their previous values, but normal destruction of the entire
+buffer remains valid.
 
 ### Initialize Raw Storage
 
-`Pull.drain(initializing:using:)` initializes an uninitialized buffer exactly
-once per element on success. On failure, an unspecified subset may have been
-initialized.
+`Pull.drain(initializing:using:with:)` initializes an uninitialized buffer
+exactly once per element on success. On failure, an unspecified subset may have
+been initialized.
 
 The caller must not read the whole buffer as initialized after failure.
 Nontrivial elements require external per-slot tracking so exactly the initialized

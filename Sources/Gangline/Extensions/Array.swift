@@ -18,7 +18,8 @@ public extension Array {
     @inlinable
     internal static func _materialize<let Rank: Int, Failure: Error, B: Backend>(
         _ pull: Pull<Rank, Failure, Element>,
-        using _: B.Type
+        using _: B.Type,
+        with context: B.Context
     ) async throws(ExecutionError<Failure, B.Failure>) -> [Element] {
         let shape = pull.shape
         let count = shape.size
@@ -47,7 +48,7 @@ public extension Array {
             Push<Rank, Failure, Element>(shape: shape, initializing: elements),
             Push<Rank, Failure, Bool>(shape: shape, into: initialized)
         )
-        try await sink.drain(from: source, using: B.self)
+        try await sink.drain(from: source, using: B.self, with: context)
 
         let result = Array(unsafeUninitializedCapacity: count) { buffer, initializedCount in
             buffer.baseAddress!.moveInitialize(from: elements.baseAddress!, count: count)
@@ -72,6 +73,8 @@ public extension Array {
     /// This entails one scratch allocation and one full move into the Array; use
     /// a raw-buffer terminal when avoiding that storage and move is important.
     /// An empty source returns an empty Array without launching the backend.
+    /// Omit `context` to use ``Backend/defaultContext`` or pass an explicit
+    /// context to select runtime backend state.
     ///
     /// ```swift
     /// let pull = Pull(shape: Shape<2>([2, 3])) { ix in
@@ -83,19 +86,21 @@ public extension Array {
     @inlinable
     init<let Rank: Int, Failure: Error, B: Backend>(
         _ pull: Pull<Rank, Failure, Element>,
-        using _: B.Type
+        using _: B.Type,
+        with context: B.Context = B.defaultContext
     ) async throws(ExecutionError<Failure, B.Failure>) {
-        self = try await Self._materialize(pull, using: B.self)
+        self = try await Self._materialize(pull, using: B.self, with: context)
     }
 
     /// Materializes a source using a backend that cannot fail independently.
     @inlinable
     init<let Rank: Int, Failure: Error, B: Backend>(
         _ pull: Pull<Rank, Failure, Element>,
-        using _: B.Type
+        using _: B.Type,
+        with context: B.Context = B.defaultContext
     ) async throws(Failure) where B.Failure == Never {
         self = try await _rethrowBody { () async throws(ExecutionError<Failure, Never>) in
-            try await Self._materialize(pull, using: B.self)
+            try await Self._materialize(pull, using: B.self, with: context)
         }
     }
 
@@ -103,10 +108,11 @@ public extension Array {
     @inlinable
     init<let Rank: Int, B: Backend>(
         _ pull: Pull<Rank, Never, Element>,
-        using _: B.Type
+        using _: B.Type,
+        with context: B.Context = B.defaultContext
     ) async throws(B.Failure) {
         self = try await _rethrowBackend { () async throws(ExecutionError<Never, B.Failure>) in
-            try await Self._materialize(pull, using: B.self)
+            try await Self._materialize(pull, using: B.self, with: context)
         }
     }
 
@@ -114,10 +120,11 @@ public extension Array {
     @inlinable
     init<let Rank: Int, B: Backend>(
         _ pull: Pull<Rank, Never, Element>,
-        using _: B.Type
+        using _: B.Type,
+        with context: B.Context = B.defaultContext
     ) async where B.Failure == Never {
         self = await _rethrowNever { () async throws(ExecutionError<Never, Never>) in
-            try await Self._materialize(pull, using: B.self)
+            try await Self._materialize(pull, using: B.self, with: context)
         }
     }
 }
@@ -126,7 +133,8 @@ public extension Array where Element: BitwiseCopyable {
     @inlinable
     internal static func _materializeBitwiseCopyable<let Rank: Int, Failure: Error, B: Backend>(
         _ pull: Pull<Rank, Failure, Element>,
-        using _: B.Type
+        using _: B.Type,
+        with context: B.Context
     ) async throws(ExecutionError<Failure, B.Failure>) -> [Element] {
         let count = pull.shape.size
         if count == 0 {
@@ -138,7 +146,7 @@ public extension Array where Element: BitwiseCopyable {
             elements.deallocate()
         }
 
-        try await pull.drain(initializing: elements, using: B.self)
+        try await pull.drain(initializing: elements, using: B.self, with: context)
 
         return Array(unsafeUninitializedCapacity: count) { buffer, initializedCount in
             buffer.baseAddress!.moveInitialize(from: elements.baseAddress!, count: count)
@@ -153,19 +161,21 @@ public extension Array where Element: BitwiseCopyable {
     @inlinable
     init<let Rank: Int, Failure: Error, B: Backend>(
         _ pull: Pull<Rank, Failure, Element>,
-        using _: B.Type
+        using _: B.Type,
+        with context: B.Context = B.defaultContext
     ) async throws(ExecutionError<Failure, B.Failure>) {
-        self = try await Self._materializeBitwiseCopyable(pull, using: B.self)
+        self = try await Self._materializeBitwiseCopyable(pull, using: B.self, with: context)
     }
 
     /// Materializes a bitwise-copyable source using a backend that cannot fail.
     @inlinable
     init<let Rank: Int, Failure: Error, B: Backend>(
         _ pull: Pull<Rank, Failure, Element>,
-        using _: B.Type
+        using _: B.Type,
+        with context: B.Context = B.defaultContext
     ) async throws(Failure) where B.Failure == Never {
         self = try await _rethrowBody { () async throws(ExecutionError<Failure, Never>) in
-            try await Self._materializeBitwiseCopyable(pull, using: B.self)
+            try await Self._materializeBitwiseCopyable(pull, using: B.self, with: context)
         }
     }
 
@@ -173,10 +183,11 @@ public extension Array where Element: BitwiseCopyable {
     @inlinable
     init<let Rank: Int, B: Backend>(
         _ pull: Pull<Rank, Never, Element>,
-        using _: B.Type
+        using _: B.Type,
+        with context: B.Context = B.defaultContext
     ) async throws(B.Failure) {
         self = try await _rethrowBackend { () async throws(ExecutionError<Never, B.Failure>) in
-            try await Self._materializeBitwiseCopyable(pull, using: B.self)
+            try await Self._materializeBitwiseCopyable(pull, using: B.self, with: context)
         }
     }
 
@@ -184,10 +195,11 @@ public extension Array where Element: BitwiseCopyable {
     @inlinable
     init<let Rank: Int, B: Backend>(
         _ pull: Pull<Rank, Never, Element>,
-        using _: B.Type
+        using _: B.Type,
+        with context: B.Context = B.defaultContext
     ) async where B.Failure == Never {
         self = await _rethrowNever { () async throws(ExecutionError<Never, Never>) in
-            try await Self._materializeBitwiseCopyable(pull, using: B.self)
+            try await Self._materializeBitwiseCopyable(pull, using: B.self, with: context)
         }
     }
 }

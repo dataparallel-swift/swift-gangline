@@ -23,6 +23,7 @@ enum ReferenceSequentialBackend<BackendFailure: Error>: Backend {
 
     static func parallelFor<let Rank: Int, BodyFailure: Error>(
         _ shape: Shape<Rank>,
+        with _: borrowing Void,
         _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
     ) async throws(ExecutionError<BodyFailure, BackendFailure>) {
         for linear in 0 ..< shape.size {
@@ -44,6 +45,7 @@ enum ReferenceTaskGroupBackend: Backend {
 
     static func parallelFor<let Rank: Int, BodyFailure: Error>(
         _ shape: Shape<Rank>,
+        with _: borrowing Void,
         _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
     ) async throws(ExecutionError<BodyFailure, Never>) {
         let executionError = await withTaskGroup(

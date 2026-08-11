@@ -22,6 +22,13 @@ let package = Package(
             ]
         ),
         .executableTarget(
+            name: "GanglineMulticoreConsumer",
+            dependencies: [
+                .product(name: "Gangline", package: "swift-gangline"),
+                .product(name: "GanglineMulticore", package: "swift-gangline"),
+            ]
+        ),
+        .executableTarget(
             name: "GanglineSequentialConsumer",
             dependencies: [
                 .product(name: "GanglineSequential", package: "swift-gangline"),

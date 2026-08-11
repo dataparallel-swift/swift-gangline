@@ -9,14 +9,15 @@ computations combine into one pipeline and are driven by a selected backend.
 
 > [!IMPORTANT]
 > Gangline is under active development. The core model and index-local
-> combinators are in place; collective operations and production parallel
-> backends are still being developed.
+> combinators are in place; collective operations and compiler-lowered
+> accelerator backends are still being developed.
 
 ## Products
 
 - `Gangline` is the user-facing API and re-exports `GanglineCore`.
 - `GanglineCore` defines shapes, indices, `Pull`, `Push`, and the backend
   execution contract.
+- `GanglineMulticore` provides the structured-concurrency backend, `Par`.
 - `GanglineSequential` provides the serial reference backend, `Seq`.
 - `GanglineTestKit` provides reusable conformance checks for backend authors.
 
@@ -72,7 +73,7 @@ Run the package tests with:
 swift test
 ```
 
-Check the four public products from an external package boundary with:
+Check the five public products from an external package boundary with:
 
 ```console
 scripts/test-consumers.sh

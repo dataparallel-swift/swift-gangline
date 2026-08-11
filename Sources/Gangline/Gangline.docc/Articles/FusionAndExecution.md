@@ -55,9 +55,10 @@ synchronization.
   machinery outside the body, including cancellation observed by the backend.
 
 If both occur, the backend may select either but must preserve its
-classification. Terminal overloads remove impossible alternatives. With
-`Seq`, `Backend.Failure == Never`, so a terminal throws only the pipeline error;
-if the pipeline also cannot fail, it is nonthrowing.
+classification. Terminal overloads remove impossible alternatives. Both `Seq`
+and `Par` have `Backend.Failure == Never`, so a terminal using either backend
+throws only the pipeline error; if the pipeline also cannot fail, it is
+nonthrowing.
 
 Use `setFailureType(to:)` before adding the first typed failure to a
 nonthrowing pipeline. Use `mapError(_:)` to normalize existing failures before

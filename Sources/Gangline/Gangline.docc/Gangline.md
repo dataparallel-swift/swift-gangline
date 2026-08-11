@@ -20,8 +20,8 @@ pipeline.
 @Snippet(path: "GettingStarted", slice: "example")
 
 > Important: Gangline is under active development. The lazy combinator model is
-> in place, while collective operations and production parallel backends are
-> still being developed.
+> in place, while collective operations and compiler-lowered accelerator
+> backends are still being developed.
 
 ## Topics
 

@@ -14,6 +14,7 @@ swift build \
 for product in \
   GanglineConsumer \
   GanglineCoreConsumer \
+  GanglineMulticoreConsumer \
   GanglineSequentialConsumer; do
   swift run \
     --package-path "$CONSUMER_PACKAGE" \

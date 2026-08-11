@@ -43,7 +43,9 @@ combinators change which coordinate is requested.
 
 A terminal operation chooses a backend at the call site.
 `Seq` is the serial reference backend; it is useful while developing a pipeline
-and in contexts that do not need parallel execution.
+and in contexts that do not need parallel execution. `Par`, provided by the
+`GanglineMulticore` product, divides the index domain into structured child
+tasks for synchronous CPU-bound work.
 
 The following example is compiled and its result is checked by the package test
 suite:

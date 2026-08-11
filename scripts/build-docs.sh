@@ -9,10 +9,12 @@ readonly SYMBOL_GRAPH_DIR="$DOCC_BUILD_DIR/symbol-graphs"
 readonly ARCHIVE_DIR="$DOCC_BUILD_DIR/archives"
 readonly GANGLINE_CATALOG="$REPOSITORY_ROOT/Sources/Gangline/Gangline.docc"
 readonly CORE_CATALOG="$REPOSITORY_ROOT/Sources/GanglineCore/GanglineCore.docc"
+readonly MULTICORE_CATALOG="$REPOSITORY_ROOT/Sources/GanglineMulticore/GanglineMulticore.docc"
 readonly SEQUENTIAL_CATALOG="$REPOSITORY_ROOT/Sources/GanglineSequential/GanglineSequential.docc"
 readonly TEST_KIT_CATALOG="$REPOSITORY_ROOT/Sources/GanglineTestKit/GanglineTestKit.docc"
 readonly GANGLINE_ARCHIVE="$ARCHIVE_DIR/Gangline.doccarchive"
 readonly CORE_ARCHIVE="$ARCHIVE_DIR/GanglineCore.doccarchive"
+readonly MULTICORE_ARCHIVE="$ARCHIVE_DIR/GanglineMulticore.doccarchive"
 readonly SEQUENTIAL_ARCHIVE="$ARCHIVE_DIR/GanglineSequential.doccarchive"
 readonly TEST_KIT_ARCHIVE="$ARCHIVE_DIR/GanglineTestKit.doccarchive"
 readonly MERGED_ARCHIVE="$DOCC_BUILD_DIR/Gangline.doccarchive"
@@ -21,7 +23,13 @@ readonly SCRATCH_DIR="$DOCC_BUILD_DIR/swiftpm"
 readonly EXAMPLE_SCRATCH_DIR="$DOCC_BUILD_DIR/examples-swiftpm"
 readonly SNIPPET_DIR="$REPOSITORY_ROOT/Snippets"
 readonly DOCC_PORT="${DOCC_PORT:-0}"
-readonly DOCUMENTATION_MODULES=("gangline" "ganglinecore" "ganglinesequential" "ganglinetestkit")
+readonly DOCUMENTATION_MODULES=(
+  "gangline"
+  "ganglinecore"
+  "ganglinemulticore"
+  "ganglinesequential"
+  "ganglinetestkit"
+)
 
 usage() {
   cat <<EOF
@@ -81,6 +89,7 @@ fi
 for catalog in \
   "$GANGLINE_CATALOG" \
   "$CORE_CATALOG" \
+  "$MULTICORE_CATALOG" \
   "$SEQUENTIAL_CATALOG" \
   "$TEST_KIT_CATALOG"; do
   if [[ ! -d "$catalog" ]]; then
@@ -126,6 +135,7 @@ build_symbol_graph() {
 }
 
 build_symbol_graph GanglineCore
+build_symbol_graph GanglineMulticore
 build_symbol_graph GanglineSequential
 build_symbol_graph GanglineTestKit
 build_symbol_graph Gangline
@@ -140,6 +150,9 @@ fi
   --output "$SYMBOL_GRAPH_DIR/Gangline/swift-gangline-snippets.symbols.json" \
   --module-name swift-gangline \
   "${snippet_files[@]}"
+cp \
+  "$SYMBOL_GRAPH_DIR/Gangline/swift-gangline-snippets.symbols.json" \
+  "$SYMBOL_GRAPH_DIR/GanglineMulticore/swift-gangline-snippets.symbols.json"
 cp \
   "$SYMBOL_GRAPH_DIR/Gangline/swift-gangline-snippets.symbols.json" \
   "$SYMBOL_GRAPH_DIR/GanglineTestKit/swift-gangline-snippets.symbols.json"
@@ -172,6 +185,14 @@ convert_module \
   "$CORE_ARCHIVE"
 
 convert_module \
+  "$MULTICORE_CATALOG" \
+  "$SYMBOL_GRAPH_DIR/GanglineMulticore" \
+  GanglineMulticore \
+  org.dataparallel-swift.ganglinemulticore \
+  "$MULTICORE_ARCHIVE" \
+  --dependency "$CORE_ARCHIVE"
+
+convert_module \
   "$SEQUENTIAL_CATALOG" \
   "$SYMBOL_GRAPH_DIR/GanglineSequential" \
   GanglineSequential \
@@ -198,6 +219,7 @@ convert_module \
 xcrun docc merge \
   "$GANGLINE_ARCHIVE" \
   "$CORE_ARCHIVE" \
+  "$MULTICORE_ARCHIVE" \
   "$SEQUENTIAL_ARCHIVE" \
   "$TEST_KIT_ARCHIVE" \
   --synthesized-landing-page-name Gangline \

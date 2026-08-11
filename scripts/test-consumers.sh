@@ -11,10 +11,17 @@ swift build \
   --package-path "$CONSUMER_PACKAGE" \
   --scratch-path "$SCRATCH_PATH"
 
-for product in GanglineConsumer GanglineCoreConsumer GanglineSequentialConsumer; do
+for product in \
+  GanglineConsumer \
+  GanglineCoreConsumer \
+  GanglineSequentialConsumer; do
   swift run \
     --package-path "$CONSUMER_PACKAGE" \
     --scratch-path "$SCRATCH_PATH" \
     --skip-build \
     "$product"
 done
+
+swift test \
+  --package-path "$CONSUMER_PACKAGE" \
+  --scratch-path "$SCRATCH_PATH"

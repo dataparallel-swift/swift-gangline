@@ -18,6 +18,7 @@ computations combine into one pipeline and are driven by a selected backend.
 - `GanglineCore` defines shapes, indices, `Pull`, `Push`, and the backend
   execution contract.
 - `GanglineSequential` provides the serial reference backend, `Seq`.
+- `GanglineTestKit` provides reusable conformance checks for backend authors.
 
 ## Requirements
 
@@ -71,7 +72,7 @@ Run the package tests with:
 swift test
 ```
 
-Check the three public products from an external package boundary with:
+Check the four public products from an external package boundary with:
 
 ```console
 scripts/test-consumers.sh

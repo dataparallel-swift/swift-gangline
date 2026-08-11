@@ -81,6 +81,8 @@ jobs:
     name: Linux / ThreadSanitizer
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      GANGLINE_BACKEND_CONFORMANCE_ITERATIONS: 1000
     steps:
       - uses: actions/checkout@v7
       # TSan needs space for its shadow mapping on the hosted VM. Keep
@@ -91,6 +93,7 @@ jobs:
         run: |
           docker run --rm \
             --user "$(id -u):$(id -g)" --env HOME=/tmp \
+            --env GANGLINE_BACKEND_CONFORMANCE_ITERATIONS \
             --volume "$GITHUB_WORKSPACE:/workspace" --workdir /workspace \
             docker.io/library/swift:6.3.3-jammy \
             swift test --sanitize thread --scratch-path /tmp/swift-gangline-tsan
@@ -99,6 +102,8 @@ jobs:
     name: Linux / AddressSanitizer
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      GANGLINE_BACKEND_CONFORMANCE_ITERATIONS: 1000
     container:
       image: docker.io/library/swift:6.3.3-jammy
     steps:

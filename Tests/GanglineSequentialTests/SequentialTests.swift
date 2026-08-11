@@ -14,6 +14,7 @@
 
 import GanglineCore
 import GanglineSequential
+import GanglineTestKit
 import Synchronization
 import Testing
 
@@ -23,6 +24,17 @@ private enum SequentialFailure: Error, Equatable {
 
 @Suite("Sequential backend")
 struct SequentialTests {
+    @Test(
+        "TestKit: ",
+        arguments: BackendConformanceCase.allCases
+    )
+    func backendConformance(test: BackendConformanceCase) async {
+        await test.check(
+            Seq.self,
+            configuration: BackendConformanceConfiguration(seed: 0x5EED)
+        )
+    }
+
     @Test func visitsIndexesInRowMajorOrder() async throws {
         let seen = Mutex<[Int]>([])
 
@@ -31,26 +43,6 @@ struct SequentialTests {
         }
 
         #expect(seen.withLock { $0 } == [0, 1, 2, 10, 11, 12])
-    }
-
-    @Test func visitsScalarShapeExactlyOnce() async throws {
-        let visits = Mutex(0)
-
-        try await Seq.parallelFor(Shape<0>([])) { _ in
-            visits.withLock { $0 += 1 }
-        }
-
-        #expect(visits.withLock { $0 } == 1)
-    }
-
-    @Test func skipsEmptyShapes() async throws {
-        let visits = Mutex(0)
-
-        try await Seq.parallelFor(Shape<2>([3, 0])) { _ in
-            visits.withLock { $0 += 1 }
-        }
-
-        #expect(visits.withLock { $0 } == 0)
     }
 
     @Test func ignoresTaskCancellation() async throws {

@@ -13,6 +13,7 @@
 // limitations under the License.
 
 import GanglineCore
+import GanglineTestKit
 import Testing
 
 private typealias RawTerminalBackend = ReferenceSequentialBackend<Never>

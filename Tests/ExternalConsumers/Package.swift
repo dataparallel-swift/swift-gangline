@@ -27,6 +27,14 @@ let package = Package(
                 .product(name: "GanglineSequential", package: "swift-gangline"),
             ]
         ),
+        .testTarget(
+            name: "GanglineTestKitConsumer",
+            dependencies: [
+                .product(name: "GanglineCore", package: "swift-gangline"),
+                .product(name: "GanglineTestKit", package: "swift-gangline"),
+            ],
+            path: "Tests/GanglineTestKitConsumer"
+        ),
     ],
     swiftLanguageModes: [.v6]
 )

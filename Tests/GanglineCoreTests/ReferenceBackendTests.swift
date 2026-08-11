@@ -13,6 +13,7 @@
 // limitations under the License.
 
 import GanglineCore
+import GanglineTestKit
 import Synchronization
 import Testing
 
@@ -26,24 +27,6 @@ private enum ReferenceBodyFailure: Error, Equatable, Sendable {
 
 @Suite("Reference test backends")
 struct ReferenceBackendTests {
-    @Test func taskGroupVisitsEveryIndexExactlyOnce() async throws {
-        let shape = Shape<2>([7, 9])
-        let visits = Atomic(UInt64(0))
-        let observedDuplicate = Atomic(false)
-
-        try await ReferenceTaskGroupBackend.parallelFor(shape) { index in
-            let mask = UInt64(1) << shape.linearize(index)
-            let previous = visits.bitwiseOr(mask, ordering: .relaxed).oldValue
-            if previous & mask != 0 {
-                observedDuplicate.store(true, ordering: .relaxed)
-            }
-        }
-
-        #expect(visits.load(ordering: .relaxed) == UInt64.max >> 1)
-        let duplicate = observedDuplicate.load(ordering: .relaxed)
-        #expect(!duplicate)
-    }
-
     @Test func taskGroupHandlesScalarAndEmptyShapes() async throws {
         let visits = Atomic(0)
 

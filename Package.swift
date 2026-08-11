@@ -10,6 +10,7 @@ let package = Package(
         .library(name: "Gangline",           targets: ["Gangline"]),
         .library(name: "GanglineCore",       targets: ["GanglineCore"]),
         .library(name: "GanglineSequential", targets: ["GanglineSequential"]),
+        .library(name: "GanglineTestKit",    targets: ["GanglineTestKit"]),
     ],
     targets: [
         .target(
@@ -27,17 +28,32 @@ let package = Package(
                 "GanglineCore",
             ]
         ),
+        .target(
+            name: "GanglineTestKit",
+            dependencies: [
+                "GanglineCore",
+            ]
+        ),
         .testTarget(
             name: "GanglineTests",
             dependencies: [
                 "Gangline",
                 "GanglineSequential",
+                "GanglineTestKit",
             ]
         ),
         .testTarget(
             name: "GanglineCoreTests",
             dependencies: [
                 "GanglineCore",
+                "GanglineTestKit",
+            ]
+        ),
+        .testTarget(
+            name: "GanglineTestKitTests",
+            dependencies: [
+                "GanglineCore",
+                "GanglineTestKit",
             ]
         ),
         .testTarget(
@@ -45,6 +61,7 @@ let package = Package(
             dependencies: [
                 "GanglineCore",
                 "GanglineSequential",
+                "GanglineTestKit",
             ]
         ),
         .testTarget(
@@ -52,6 +69,7 @@ let package = Package(
             dependencies: [
                 "Gangline",
                 "GanglineSequential",
+                "GanglineTestKit",
             ],
             path: "Snippets"
         ),

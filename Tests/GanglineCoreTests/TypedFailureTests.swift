@@ -13,6 +13,7 @@
 // limitations under the License.
 
 import GanglineCore
+import GanglineTestKit
 import Testing
 
 private enum SourceFailure: Error, Equatable, Sendable {

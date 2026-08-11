@@ -14,14 +14,14 @@
 
 import GanglineCore
 
-/// A deliberately simple serial backend for Core tests.
+/// A deliberately simple serial backend for package tests.
 ///
 /// `BackendFailure` selects the terminal overload under test. This reference
 /// implementation never originates a backend failure.
-enum ReferenceSequentialBackend<BackendFailure: Error>: Backend {
-    typealias Failure = BackendFailure
+package enum ReferenceSequentialBackend<BackendFailure: Error>: Backend {
+    package typealias Failure = BackendFailure
 
-    static func parallelFor<let Rank: Int, BodyFailure: Error>(
+    package static func parallelFor<let Rank: Int, BodyFailure: Error>(
         _ shape: Shape<Rank>,
         with _: borrowing Void,
         _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
@@ -36,14 +36,14 @@ enum ReferenceSequentialBackend<BackendFailure: Error>: Backend {
     }
 }
 
-/// A correctness-oriented concurrent backend for Core tests.
+/// A correctness-oriented concurrent backend for package tests.
 ///
 /// It intentionally creates one child task per index. That makes concurrency
 /// easy to exercise in small tests, but is not an efficient production design.
-enum ReferenceTaskGroupBackend: Backend {
-    typealias Failure = Never
+package enum ReferenceTaskGroupBackend: Backend {
+    package typealias Failure = Never
 
-    static func parallelFor<let Rank: Int, BodyFailure: Error>(
+    package static func parallelFor<let Rank: Int, BodyFailure: Error>(
         _ shape: Shape<Rank>,
         with _: borrowing Void,
         _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void

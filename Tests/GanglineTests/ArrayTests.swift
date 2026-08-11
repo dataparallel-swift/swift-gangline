@@ -14,6 +14,7 @@
 
 import Gangline
 import GanglineSequential
+import GanglineTestKit
 import Synchronization
 import Testing
 
@@ -80,20 +81,6 @@ private func runArrayBodiesConcurrently<let Rank: Int, BodyFailure: Error>(
             }
         }
         return firstFailure
-    }
-}
-
-private enum ArrayTaskGroupBackend: Backend {
-    typealias Failure = Never
-
-    static func parallelFor<let Rank: Int, BodyFailure: Error>(
-        _ shape: Shape<Rank>,
-        with _: borrowing Void,
-        _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
-    ) async throws(ExecutionError<BodyFailure, Never>) {
-        if let bodyFailure = await runArrayBodiesConcurrently(shape, count: shape.size, body) {
-            throw .body(bodyFailure)
-        }
     }
 }
 
@@ -290,7 +277,7 @@ struct ArrayTests {
             TrackedElement(index[0], lifetime: lifetime)
         }
 
-        var values: [TrackedElement]? = await Array(source, using: ArrayTaskGroupBackend.self)
+        var values: [TrackedElement]? = await Array(source, using: ReferenceTaskGroupBackend.self)
 
         #expect(values?.map(\.value) == Array(0 ..< count))
         withExtendedLifetime(values) {
@@ -314,7 +301,7 @@ struct ArrayTests {
         }
 
         await #expect(throws: SourceFailure.stopped(stoppedAt)) {
-            let _: [TrackedElement] = try await Array(source, using: ArrayTaskGroupBackend.self)
+            let _: [TrackedElement] = try await Array(source, using: ReferenceTaskGroupBackend.self)
         }
 
         let constructions = lifetime.constructions.load(ordering: .relaxed)

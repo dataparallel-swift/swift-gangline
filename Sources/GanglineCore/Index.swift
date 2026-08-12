@@ -31,5 +31,8 @@
 /// Rank zero is valid. `Index<0>` is `[]`, the single coordinate of a scalar
 /// `Shape<0>`.
 ///
-/// In optimized builds, low-rank indexes scalarize to regular `Int` values.
+/// Supported optimized toolchains scalarize representative low-rank indexes to
+/// regular `Int` values, including across an opaque function boundary. This is
+/// compiler behavior rather than a semantic guarantee; the repository's
+/// optimized-IR checks protect the cases on which Gangline currently relies.
 public typealias Index<let Rank: Int> = InlineArray<Rank, Int>

@@ -79,8 +79,15 @@ Check the five public products from an external package boundary with:
 scripts/test-consumers.sh
 ```
 
+Run informational release benchmarks and structural optimized-IR checks with:
+
+```console
+scripts/run-benchmarks.sh
+scripts/check-codegen.sh
+```
+
 CI additionally tests release builds on macOS and Linux, runs the Linux suite
-under ThreadSanitizer, checks SwiftFormat, and builds the documentation with
-warnings treated as errors.
+under ThreadSanitizer and AddressSanitizer, checks optimized code generation and
+SwiftFormat, and builds the documentation with warnings treated as errors.
 
 Gangline is available under the [Apache License 2.0](LICENSE).

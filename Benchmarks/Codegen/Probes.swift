@@ -1,0 +1,46 @@
+// Copyright (c) 2026 The Gangline project authors.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+import Gangline
+import GanglineCodegenFixtures
+
+@_cdecl("gangline_codegen_index_visible")
+public func visibleIndexSum(_ first: Int, _ second: Int) -> Int {
+    let index: Index<2> = [first, second]
+    return index[0] &+ index[1]
+}
+
+@_cdecl("gangline_codegen_index_cross_module")
+public func crossModuleIndexSumProbe(_ first: Int, _ second: Int) -> Int {
+    let index: Index<2> = [first, second]
+    return crossModuleIndexSum(index)
+}
+
+@_cdecl("gangline_codegen_visible_pipeline")
+public func visiblePipeline(_ offset: Int) -> Double {
+    let source = Pull(shape: Shape<1>([Int.max])) { index in
+        Double(index[0])
+    }
+    let doubled = source.map { $0 * 2 }
+    let incremented = doubled.map { $0 + 1 }
+    let squared = incremented.map { $0 * $0 }
+    let index: Index<1> = [offset]
+    return squared.produce(at: index)
+}
+
+@_cdecl("gangline_codegen_opaque_pipeline")
+public func opaquePipeline(_ offset: Int) -> Double {
+    let index: Index<1> = [offset]
+    return makeOpaqueCodegenPipeline().produce(at: index)
+}

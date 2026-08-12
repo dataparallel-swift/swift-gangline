@@ -34,6 +34,19 @@ public enum Seq: Backend {
         with _: borrowing Context,
         _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
     ) async throws(ExecutionError<BodyFailure, Never>) {
+        if Rank == 1 {
+            var index = Index<Rank>(repeating: 0)
+            for offset in 0 ..< shape.extent[0] {
+                index[0] = offset
+                do {
+                    try body(index)
+                } catch {
+                    throw .body(error)
+                }
+            }
+            return
+        }
+
         var ix = Index<Rank>(repeating: 0)
         for _ in 0 ..< shape.size {
             do {

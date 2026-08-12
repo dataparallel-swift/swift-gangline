@@ -85,6 +85,22 @@ public enum Par: Backend {
                 let start = chunk * chunkSize + min(chunk, largerChunkCount)
                 let count = chunkSize + (chunk < largerChunkCount ? 1 : 0)
                 group.addTask {
+                    if Rank == 1 {
+                        var index = Index<Rank>(repeating: 0)
+                        for offset in start ..< start + count {
+                            index[0] = offset
+                            do {
+                                try body(index)
+                            } catch let failure as BodyFailure {
+                                // Swift 6.2 erases a caught typed error to `any Error`.
+                                return failure
+                            } catch {
+                                preconditionFailure("typed body threw an unexpected error type")
+                            }
+                        }
+                        return nil
+                    }
+
                     var index = shape.delinearize(start)
                     for offset in 0 ..< count {
                         do {

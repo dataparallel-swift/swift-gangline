@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRATCH_PATH="${GANGLINE_CODEGEN_SCRATCH_PATH:-${ROOT_DIR}/.build/codegen}"
+MODULE_CACHE_PATH="${SCRATCH_PATH}/module-cache"
+FIXTURE_MODULE_PATH="${SCRATCH_PATH}/GanglineCodegenFixtures.swiftmodule"
+IR_PATH="${SCRATCH_PATH}/GanglineCodegen.ll"
+
+mkdir -p "${SCRATCH_PATH}" "${MODULE_CACHE_PATH}"
+
+swift build \
+  --package-path "${ROOT_DIR}" \
+  --scratch-path "${SCRATCH_PATH}/package" \
+  -c release >/dev/null
+
+BIN_PATH="$(
+  swift build \
+    --package-path "${ROOT_DIR}" \
+    --scratch-path "${SCRATCH_PATH}/package" \
+    -c release \
+    --show-bin-path
+)"
+MODULE_PATH="${BIN_PATH}/Modules"
+
+swiftc \
+  -O \
+  -parse-as-library \
+  -emit-module \
+  -module-name GanglineCodegenFixtures \
+  -module-cache-path "${MODULE_CACHE_PATH}" \
+  -I "${MODULE_PATH}" \
+  "${ROOT_DIR}/Benchmarks/Codegen/GanglineCodegenFixtures.swift" \
+  -emit-module-path "${FIXTURE_MODULE_PATH}"
+
+swiftc \
+  -O \
+  -parse-as-library \
+  -emit-ir \
+  -module-cache-path "${MODULE_CACHE_PATH}" \
+  -I "${MODULE_PATH}" \
+  -I "${SCRATCH_PATH}" \
+  "${ROOT_DIR}/Benchmarks/Codegen/Probes.swift" \
+  -o "${IR_PATH}"
+
+extract_function() {
+  local marker="$1"
+  sed -n "/define .*@${marker}(/,/^}/p" "${IR_PATH}"
+}
+
+extract_mangled_function() {
+  local marker="$1"
+  sed -n "/define .*${marker}.*(/,/^}/p" "${IR_PATH}"
+}
+
+fail() {
+  printf 'codegen check failed: %s\n' "$1" >&2
+  printf 'inspect %s for the generated optimized IR\n' "${IR_PATH}" >&2
+  exit 1
+}
+
+VISIBLE_INDEX_IR="$(extract_function gangline_codegen_index_visible)"
+CROSS_MODULE_INDEX_IR="$(extract_function gangline_codegen_index_cross_module)"
+VISIBLE_PIPELINE_IMPLEMENTATION_IR="$(extract_mangled_function visiblePipeliney)"
+VISIBLE_PIPELINE_IR="$(
+  extract_function gangline_codegen_visible_pipeline
+  printf '%s\n' "${VISIBLE_PIPELINE_IMPLEMENTATION_IR}"
+)"
+OPAQUE_PIPELINE_IR="$(extract_function gangline_codegen_opaque_pipeline)"
+
+[[ -n "${VISIBLE_INDEX_IR}" ]] || fail "visible Index probe marker is missing"
+[[ -n "${CROSS_MODULE_INDEX_IR}" ]] || fail "cross-module Index probe marker is missing"
+[[ -n "${VISIBLE_PIPELINE_IR}" ]] || fail "visible pipeline probe marker is missing"
+[[ -n "${VISIBLE_PIPELINE_IMPLEMENTATION_IR}" ]] || fail "visible pipeline implementation is missing"
+[[ -n "${OPAQUE_PIPELINE_IR}" ]] || fail "opaque pipeline probe marker is missing"
+
+if ! grep -Eq 'define .*@gangline_codegen_index_visible\(i64[^,]*, i64' <<<"${VISIBLE_INDEX_IR}"; then
+  fail "Index<2> did not lower to two scalar Int arguments"
+fi
+
+if grep -Eq 'alloca|llvm\.memcpy|swift_allocObject' <<<"${VISIBLE_INDEX_IR}"; then
+  fail "visible Index<2> arithmetic retained aggregate storage or allocation"
+fi
+
+if ! grep -Eq 'call swiftcc i64 .*crossModuleIndexSum.*\(i64[^,]*, i64' \
+  <<<"${CROSS_MODULE_INDEX_IR}"; then
+  fail "the opaque cross-module Index<2> call did not use two scalar Int arguments"
+fi
+
+if grep -Eq 'alloca|llvm\.memcpy|swift_allocObject' <<<"${CROSS_MODULE_INDEX_IR}"; then
+  fail "the cross-module Index<2> call retained aggregate storage or allocation"
+fi
+
+if grep -Eq 'call [^@]* %[[:alnum:]_.]+\(' <<<"${VISIBLE_PIPELINE_IR}"; then
+  fail "the visible pointwise pipeline retained an indirect call"
+fi
+
+if grep -Eq 'llvm\.memcpy|swift_allocObject|swift_retain|swift_release' <<<"${VISIBLE_PIPELINE_IR}"; then
+  fail "the visible pointwise pipeline retained closure allocation or copying"
+fi
+
+OPAQUE_INDIRECT_CALLS="$(grep -Ec 'call [^@]* %[[:alnum:]_.]+\(' <<<"${OPAQUE_PIPELINE_IR}" || true)"
+
+printf 'codegen checks passed\n'
+printf '  Index<2>: scalarized in visible and opaque cross-module calls\n'
+printf '  visible pointwise pipeline: no indirect calls or closure allocation\n'
+printf '  opaque pointwise pipeline: %s indirect call(s), reported only\n' "${OPAQUE_INDIRECT_CALLS}"
+printf '  optimized IR: %s\n' "${IR_PATH}"

@@ -51,6 +51,17 @@ jobs:
         run: scripts/test-consumers.sh
       - name: Test release
         run: swift test -c release --scratch-path /tmp/swift-gangline-release
+      - name: Check optimized code generation
+        env:
+          GANGLINE_CODEGEN_SCRATCH_PATH: /tmp/swift-gangline-codegen
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          scripts/check-codegen.sh
+      - name: Run benchmark smoke suite
+        if: matrix.swift == '6.3.3'
+        env:
+          GANGLINE_BENCHMARK_SCRATCH_PATH: /tmp/swift-gangline-benchmarks
+        run: scripts/run-benchmarks.sh --smoke
 
   macos:
     name: macOS / Xcode ${{ matrix.xcode }}
@@ -76,6 +87,15 @@ jobs:
         run: scripts/test-consumers.sh
       - name: Test release
         run: swift test -c release --scratch-path "$RUNNER_TEMP/swift-gangline-release"
+      - name: Check optimized code generation
+        env:
+          GANGLINE_CODEGEN_SCRATCH_PATH: ${{ runner.temp }}/swift-gangline-codegen
+        run: scripts/check-codegen.sh
+      - name: Run benchmark smoke suite
+        if: matrix.xcode == '26.3'
+        env:
+          GANGLINE_BENCHMARK_SCRATCH_PATH: ${{ runner.temp }}/swift-gangline-benchmarks
+        run: scripts/run-benchmarks.sh --smoke
 
   thread-sanitizer:
     name: Linux / ThreadSanitizer

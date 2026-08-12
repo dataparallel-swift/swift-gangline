@@ -13,6 +13,38 @@ The rule is: **fuse within an index-local pipeline; materialize at a barrier**.
 Future collective operations such as reductions, scans, filters, and partitions
 will form barriers because one output may depend on work from several indexes.
 
+### Optimization Visibility
+
+Fusion is first a semantic storage property: an index-local pipeline does not
+materialize an array between combinators, even when the optimizer cannot see
+through its closures. Reducing that pipeline to one direct loop is a separate
+optimization property.
+
+The compiler normally needs to see pipeline construction, the terminal, and an
+inlinable backend witness in one specialization context to erase the composed
+closures. Keep performance-critical composition visible at the call site, or
+put a reusable public pipeline-building helper in an `@inlinable` function. An
+ordinary public function compiled in another module can return a `Pull` or
+`Push` correctly, but its stored closure chain remains opaque to the caller and
+may require indirect calls for each element.
+
+Using `@inlinable` exposes a function body as part of a module's public binary
+interface. Apply it deliberately: declarations referenced by that body must
+also be public or `@usableFromInline`, and later implementation changes may be
+constrained by binary compatibility.
+
+`Index` representation is independent of closure visibility. Supported
+optimized toolchains currently pass a representative `Index<2>` as two `Int`
+values even across an opaque module call. This is compiler behavior rather than
+a semantic API guarantee. The repository's `scripts/check-codegen.sh` inspects
+optimized LLVM IR to protect that case and a visible pointwise pipeline; the
+opaque-pipeline result is reported for diagnosis but is not required to remain
+unoptimized.
+
+Benchmark timings are likewise toolchain and machine dependent. The suite in
+`Benchmarks` validates every result and reports medians without imposing timing
+thresholds.
+
 ### Backend Semantics
 
 A backend type is the statically selected implementation identity. Its

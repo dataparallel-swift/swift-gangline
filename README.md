@@ -67,10 +67,13 @@ documentation.
 
 ## Development
 
-Run the package tests with:
+Linux is the authoritative development environment. The Linux scripts run
+directly on Linux and use a pinned Noble Swift container through Podman on macOS:
 
 ```console
-swift test
+scripts/preflight.sh
+scripts/build-linux.sh
+scripts/test-linux.sh
 ```
 
 Check the five public products from an external package boundary with:
@@ -82,9 +85,29 @@ scripts/test-consumers.sh
 Run informational release benchmarks and structural optimized-IR checks with:
 
 ```console
-scripts/run-benchmarks.sh
+scripts/run-benchmarks-macos.sh
+scripts/run-benchmarks-linux.sh
 scripts/check-codegen.sh
 ```
+
+Run the complete local macOS check used during development with:
+
+```console
+scripts/check-macos.sh
+```
+
+Run the release and sanitizer suites on native Linux, or in their Linux
+containers from macOS, with:
+
+```console
+scripts/test-linux.sh
+scripts/test-tsan-linux.sh
+scripts/test-asan-linux.sh
+```
+
+Native macOS builds and tests remain supported. See the
+[validation instructions](docs/VALIDATION.md) for shared configuration, scratch
+paths, container commands and the macOS checks.
 
 CI additionally tests release builds on macOS and Linux, runs the Linux suite
 under ThreadSanitizer and AddressSanitizer, checks optimized code generation and

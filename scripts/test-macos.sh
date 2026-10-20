@@ -9,4 +9,5 @@ readonly SCRATCH_PATH="${GANGLINE_TEST_SCRATCH_PATH:-/tmp/swift-gangline-macos-r
 swift test \
   --package-path "$REPOSITORY_ROOT" \
   --configuration release \
-  --scratch-path "$SCRATCH_PATH"
+  --scratch-path "$SCRATCH_PATH" \
+  "$@"

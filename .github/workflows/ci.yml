@@ -23,11 +23,7 @@ jobs:
       - name: Verify SwiftFormat version
         run: test "$(swiftformat --version)" = "0.62.1"
       - name: Check formatting
-        run: >-
-          swiftformat
-          --lint .
-          --reporter github-actions-log
-          --cache ignore
+        run: scripts/format.sh --lint --reporter github-actions-log
 
   linux:
     name: Linux / Swift ${{ matrix.swift }}
@@ -40,17 +36,19 @@ jobs:
           - "6.2.4"
           - "6.3.3"
     container:
-      image: docker.io/library/swift:${{ matrix.swift }}-jammy
+      image: docker.io/library/swift:${{ matrix.swift }}-noble
     steps:
       - uses: actions/checkout@v7
       - name: Report toolchain
         run: swift --version
       - name: Test debug
-        run: swift test --scratch-path /tmp/swift-gangline-debug
+        env:
+          SWIFT_BUILD_CONFIGURATION: debug
+        run: scripts/test-linux.sh
       - name: Test external consumers
         run: scripts/test-consumers.sh
       - name: Test release
-        run: swift test -c release --scratch-path /tmp/swift-gangline-release
+        run: scripts/test-linux.sh
       - name: Check optimized code generation
         env:
           GANGLINE_CODEGEN_SCRATCH_PATH: /tmp/swift-gangline-codegen
@@ -60,8 +58,8 @@ jobs:
       - name: Run benchmark smoke suite
         if: matrix.swift == '6.3.3'
         env:
-          GANGLINE_BENCHMARK_SCRATCH_PATH: /tmp/swift-gangline-benchmarks
-        run: scripts/run-benchmarks.sh --smoke
+          SWIFT_SCRATCH_PATH: /tmp/swift-gangline-benchmarks
+        run: scripts/run-benchmarks-linux.sh --smoke
 
   macos:
     name: macOS / Xcode ${{ matrix.xcode }}
@@ -94,8 +92,8 @@ jobs:
       - name: Run benchmark smoke suite
         if: matrix.xcode == '26.3'
         env:
-          GANGLINE_BENCHMARK_SCRATCH_PATH: ${{ runner.temp }}/swift-gangline-benchmarks
-        run: scripts/run-benchmarks.sh --smoke
+          SWIFT_SCRATCH_PATH: ${{ runner.temp }}/swift-gangline-benchmarks
+        run: scripts/run-benchmarks-macos.sh --smoke
 
   thread-sanitizer:
     name: Linux / ThreadSanitizer
@@ -115,8 +113,8 @@ jobs:
             --user "$(id -u):$(id -g)" --env HOME=/tmp \
             --env GANGLINE_BACKEND_CONFORMANCE_ITERATIONS \
             --volume "$GITHUB_WORKSPACE:/workspace" --workdir /workspace \
-            docker.io/library/swift:6.3.3-jammy \
-            swift test --sanitize thread --scratch-path /tmp/swift-gangline-tsan
+            docker.io/library/swift:6.3.3-noble \
+            scripts/test-tsan-linux.sh
 
   address-sanitizer:
     name: Linux / AddressSanitizer
@@ -125,16 +123,11 @@ jobs:
     env:
       GANGLINE_BACKEND_CONFORMANCE_ITERATIONS: 1000
     container:
-      image: docker.io/library/swift:6.3.3-jammy
+      image: docker.io/library/swift:6.3.3-noble
     steps:
       - uses: actions/checkout@v7
       - name: Run tests under AddressSanitizer
-        # The empty XCTest compatibility run leaks in Swift 6.3.3's libXCTest.
-        run: >-
-          swift test
-          --sanitize address
-          --disable-xctest
-          --scratch-path /tmp/swift-gangline-asan
+        run: scripts/test-asan-linux.sh
 
   documentation:
     name: Documentation

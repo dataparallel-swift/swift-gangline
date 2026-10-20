@@ -1,16 +1,20 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 set -euo pipefail
 
-readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-readonly REPOSITORY_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-readonly BACKEND_CONFORMANCE_ITERATIONS="${GANGLINE_BACKEND_CONFORMANCE_ITERATIONS:-1000}"
+readonly ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-podman run --rm \
-  --volume "$REPOSITORY_ROOT:/workspace" \
-  --workdir /workspace \
-  --env GANGLINE_BACKEND_CONFORMANCE_ITERATIONS="$BACKEND_CONFORMANCE_ITERATIONS" \
-  docker.io/library/swift:6.3.3-jammy \
-  swift test \
-    --sanitize thread \
-    --scratch-path /tmp/swift-gangline-tsan
+if [[ "$(uname -s)" != "Linux" ]]; then
+  exec "${ROOT_DIR}/scripts/run-linux.sh" scripts/test-tsan-linux.sh "$@"
+fi
+
+cd "${ROOT_DIR}"
+
+readonly CONFIGURATION="${SWIFT_BUILD_CONFIGURATION:-debug}"
+export GANGLINE_BACKEND_CONFORMANCE_ITERATIONS="${GANGLINE_BACKEND_CONFORMANCE_ITERATIONS:-1000}"
+exec swift test \
+  --package-path "${ROOT_DIR}" \
+  --configuration "${CONFIGURATION}" \
+  --sanitize thread \
+  --scratch-path "${SWIFT_SCRATCH_PATH:-${GANGLINE_TSAN_SCRATCH_PATH:-${ROOT_DIR}/.build/linux/tsan-${CONFIGURATION}}}" \
+  "$@"

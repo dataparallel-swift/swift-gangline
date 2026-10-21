@@ -1,5 +1,26 @@
 # Architecture
 
+Gangline separates computation graphs, execution, and allocation ownership.
+The owned-storage prototype and a real struct-of-arrays adapter established
+that these roles can remain independent without adding a storage generic to
+every combinator. This document records the selected decomposition and its
+rationale, rather than the prototype API or a future allocator specification.
+
+## Package boundaries
+
+| Role | Responsibility |
+| --- | --- |
+| GanglineCore | Storage-agnostic Pull/Push endpoints and the backend execution contract |
+| Gangline | Combinators, paired mutable views, collectives and Array materialization |
+| Concrete storage package | Allocation layout, initialized ownership and construction cleanup |
+| Adapter package | Shape/index mapping, representation conversion and owner-retaining endpoints |
+
+The MultiArray integration is an example, not a required dependency. An
+independent adapter connects Gangline to MultiArray 3.0.0's value-semantic
+MultiArray and fixed-size, reference-semantic MultiArrayBuffer. Neither upstream
+library depends on the other. Contiguous buffers and unboxed SoA storage use
+the same Gangline interface.
+
 ## Storage and endpoint ownership
 
 Pull and Push describe indexed operations, not allocation layouts. Their
@@ -15,12 +36,45 @@ owner field in Gangline. Borrowed pointer adapters remain possible and do not
 gain retention merely by being paired. Storage identity and index mapping are
 semantic obligations: shape equality alone cannot establish them.
 
-The prototype owner demonstrated asynchronous initialization and cleanup,
-but is not part of the selected architecture. Allocation, initialization state,
-and partial-construction cleanup belong to the concrete owner. Gangline retains
-its Array materialization convenience; other storage packages can provide
-zero-copy materialization in an independent adapter. Gangline has no dependency
-on MultiArray. Its adapter can use published MultiArray 3.0.0.
+The prototype owner demonstrated asynchronous initialization, arbitrary-progress
+cleanup and retained shaped endpoints. Its removal is deliberate: those
+capabilities belong to the concrete storage owner, not a second allocation
+implementation maintained by Gangline. No allocator protocol is needed to
+express the current collective's requirements.
+
+## Materialization and reusable storage
+
+Construction and initialized mutation are different roles. Materialization
+initializes previously uninitialized storage; reusable scratch replaces elements
+in an already initialized allocation. MutableStorageView models only the latter.
+Keeping those roles distinct prevents an initialization-only endpoint from
+being mistaken for a reusable read/write view.
+
+Parallel construction may complete an arbitrary subset before failure, so an
+initialized-prefix count alone cannot describe cleanup. The constructor's owner
+must track and destroy exactly the completed elements when destruction is
+required. Representations needing no destruction can omit that tracking.
+Publication of a completed allocation follows the backend's completion barrier;
+construction state is not a Gangline collective concern.
+
+An owner with asynchronous construction can expose its final allocation directly
+to a terminal and avoid an intermediate array or final relocation. Gangline
+retains the ergonomic Array initializer, but the standard Array construction
+scope cannot span an asynchronous launch. Its different materialization cost is
+documented in [Terminal Storage](../Sources/Gangline/Gangline.docc/Articles/TerminalStorage.md).
+
+For iterative computations, explicit reusable ownership avoids allocating scratch
+on every operation. A reference-semantic, fixed-count buffer provides stable
+storage for retained source/sink pairs. Ordinary CoW collection mutation is not
+the intended shared sink: it may detach storage rather than update the allocation
+observed by the paired source. Merely capturing an owner supplies lifetime, not
+an exclusive-access scope or synchronization. An actor holding scratch must also
+account for reentrancy while a launch is suspended.
+
+Zero-copy transfer between a shared mutable owner and a value-semantic snapshot
+is not implied by this design. Consuming a copyable wrapper does not establish
+that its allocation is unique; freezing or adopting shared storage needs a
+separate uniqueness or copy-on-shared design.
 
 ## Collective workspace boundary
 
@@ -50,7 +104,37 @@ would depend on scratch remaining unreused across deferred evaluations. The
 single-input operation uses method syntax only; its size query remains a
 free-standing function.
 
-Device-only allocations and memory-space capabilities remain deferred until a
-backend supplies concrete requirements. Initial GPU exploration assumes unified
-memory. Task-boundary fusion is a separate performance concern, not a storage
-ownership prerequisite; see [the investigation](TASK-BOUNDARY-FUSION.md).
+## Backend and memory-space direction
+
+Backend identity remains static, with a separate explicit context value for
+runtime execution state. Collective strategy can depend on both context and
+workload; a context-insensitive isParallel flag is not a sufficient selection
+mechanism. Static identity also preserves a straightforward target for future
+compiler lowering without requiring recovery of a backend from an instance.
+
+Initial GPU exploration assumes unified memory with runtime allocation
+interposition. That does not settle device-only allocations, transfers or
+memory-space capabilities, even on integrated hardware. Introduce those only
+when a concrete backend supplies requirements. Reference-owner captures still
+need validation through GPU lowering; pointer-like storage handles remain an
+alternative, not an already supported device representation.
+
+## Evidence and performance implications
+
+The real MultiArray adapter validated retained SoA scratch and scalar output,
+including failure cleanup, cancellation and repeated reuse. This demonstrates
+the storage-agnostic interface beyond the original hand-written SoA fixture.
+It does not establish a generally optimal reduction algorithm or GPU compatibility.
+
+The [recorded reduction baseline](REDUCTION-BENCHMARKS.md) favors contiguous
+chunked CPU folds over repeated full tree passes for the measured workload.
+Task-group probes do not justify introducing a private worker pool as the first
+response. Cutoffs, task counts and workspace policy need workload/context-aware
+measurement rather than portable numeric thresholds.
+
+Task-boundary fusion is a separate performance concern, not a storage ownership
+prerequisite. Both Par's per-element body callback and the captured Pull producer
+graph can retain indirect calls inside child loops. Moving the callback to a
+range body alone does not recover producer specialization; the
+[investigation](TASK-BOUNDARY-FUSION.md) records those distinctions and
+rejected approaches.

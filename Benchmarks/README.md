@@ -15,19 +15,43 @@ deterministic result before reporting median nanoseconds per element. Timings
 have no pass/fail thresholds because scheduler, machine, and toolchain variance
 make them unsuitable as portable correctness assertions.
 
-The Linux wrapper runs natively on Linux and starts the pinned Noble container
-from macOS through `scripts/run-linux.sh`. `SWIFT_IMAGE` overrides the container
-image; `SWIFT_BUILD_CONFIGURATION` defaults to release. `SWIFT_SCRATCH_PATH`
-overrides the build directory on either platform.
+List or select individual cases and override their timed sample count with:
+
+```console
+scripts/run-benchmarks-macos.sh --list
+scripts/run-benchmarks-macos.sh --filter "mapped Pull" --samples 3
+```
+
+The Linux wrapper accepts the same arguments. It runs natively on Linux and
+starts the pinned Noble container from macOS through `scripts/run-linux.sh`.
+`SWIFT_IMAGE` overrides the container image; `SWIFT_BUILD_CONFIGURATION` defaults
+to release. `SWIFT_SCRATCH_PATH` overrides the build directory on either platform.
 Container scratch paths are interpreted inside the container. See
 [validation instructions](../docs/VALIDATION.md) for examples.
 
 The matrix compares a direct loop with visible one- and four-map pipelines, an
 adjacent concrete-versus-generic `Seq` specialization pair, an opaque
 cross-module pipeline, ranks one through three, reshape, bitwise and nontrivial
-`Array` materialization, and light and heavier work on `Seq` and `Par`. The
-generic helpers require `Backend.Failure == Never`, preserving the nonthrowing
-terminal overload used by both included backends.
+`Array` materialization, light and heavier work on `Seq` and `Par`, and tree
+reduction. Reduction compares a direct loop with `Seq` and `Par`, separating
+per-call scratch allocation from explicit scratch reuse. A focused task-group
+matrix also measures empty group overhead, fixed contiguous chunk counts relative
+to the active logical processor count, task-returned versus scratch-written
+partials, and generated versus buffer-backed input with and without a `Pull`
+view. The full suite includes a reduction-size sweep to locate the crossover
+between a serial fold and one core-count task group. Task-boundary code-generation
+probes compare a direct `Par.parallelFor` body with the same hand-written task
+group, plain element and index closures, a `Pull` constructed before versus
+inside each child, flattened closure chains, mapped `Pull` chains, and a
+range-body dispatch. These distinguish task-launch cost from indirect calls in
+the backend and lazy pipeline. The generic helpers require
+`Backend.Failure == Never`, preserving the nonthrowing terminal overload used by
+both included backends.
+
+See the [reduction baseline](../docs/REDUCTION-BENCHMARKS.md) for a recorded
+full-size run and its limitations, and the
+[task-boundary investigation](../docs/TASK-BOUNDARY-FUSION.md) for prior
+probes and rejected approaches.
 
 Run the structural optimized-code checks separately:
 

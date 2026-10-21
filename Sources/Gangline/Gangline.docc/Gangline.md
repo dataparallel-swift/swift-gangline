@@ -36,3 +36,5 @@ pipeline.
 - <doc:CombinatorReference>
 - <doc:FusionAndExecution>
 - <doc:TerminalStorage>
+- <doc:Reductions>
+- ``MutableStorageView``

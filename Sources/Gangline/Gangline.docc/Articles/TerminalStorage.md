@@ -36,9 +36,9 @@ Empty sources return `[]` without allocating scratch or launching the backend.
 
 Use `Pull.drain(into:using:with:)` or
 `Pull.drain(initializing:using:with:)` with suitably managed storage when this
-extra allocation and pass matter. A future owned storage abstraction is
-intended to provide an ergonomic zero-copy result for backends whose storage
-can outlive the asynchronous launch.
+extra allocation and pass matter. Storage adapters can also provide owned
+materialization directly into their own final allocation, without an Array
+staging buffer or move.
 
 ### Read Borrowed Storage
 
@@ -78,11 +78,43 @@ initializing `Push` additionally carries the partial-initialization contract.
 > Gangline does not extend pointer lifetimes or enforce exclusivity after a
 > `Pull` or `Push` captures the storage.
 
-### Future Owned Storage
+### Paired Mutable Storage
 
-Collective operations will need owned scratch storage that remains valid across
-backend calls. The concrete buffer and memory-space abstraction is not yet part
-of the public API; `Array` is currently the safe owned terminal for host memory.
+``MutableStorageView`` pairs a nonthrowing source and sink over the same
+initialized logical storage. Their shapes and index mappings must match: a
+completed write through `sink` must be visible to a subsequent read through
+`source` at that index. The initializer checks equal shapes, but cannot verify
+storage identity or mappings. A snapshot source does not satisfy this contract.
+
+@Snippet(path: "MutableStorage", slice: "example")
+
+The view is a copyable handle, not an owning collection with value semantics.
+Copies share the endpoints and their backing storage; no copy-on-write or
+exclusive-access scope is introduced. It is suitable for initialized reusable
+scratch, not for tracking partially initialized allocations.
+
+Endpoint factories determine ownership. A retained adapter must capture its
+owner independently in each endpoint, so an extracted source or sink remains
+valid after the view is discarded. Raw-buffer endpoints capture only pointers:
+wrapping them in a view does not extend the allocation's lifetime. Keep borrowed
+storage initialized and valid for every operation that may use either endpoint.
+
+`Sendable` allows the endpoints to cross concurrency boundaries; it does not
+make shared mutable storage generally thread-safe. Concurrent reads are
+permitted. Writes must address disjoint logical storage or be synchronized;
+reads overlapping writes also require synchronization or a defined ordering.
+Different indices alone do not prove disjoint storage if an adapter aliases
+them. Join all outstanding work before conflicting reuse or deallocation.
+The view does not enforce these access responsibilities, and even a sequential
+backend cannot make an arbitrary overlapping in-place transformation correct.
+
+Gangline does not prescribe an allocator or concrete buffer owner. The separate
+[GanglineMultiArray adapter](https://github.com/dataparallel-swift/swift-gangline-multiarray)
+provides endpoints backed by retained `MultiArrayBuffer` SoA storage from
+MultiArray 3.0.0. Its storage contract is independent of Gangline's collective
+algorithms. <doc:Reductions> describes the supported tree reduction and its
+algorithm-specific scratch query; the paired view does not promise a generic
+scratch layout.
 
 ## See Also
 

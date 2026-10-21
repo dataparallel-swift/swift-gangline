@@ -13,6 +13,7 @@ let package = Package(
             name: "GanglineConsumer",
             dependencies: [
                 .product(name: "Gangline", package: "swift-gangline"),
+                .product(name: "GanglineSequential", package: "swift-gangline"),
             ]
         ),
         .executableTarget(

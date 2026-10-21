@@ -74,18 +74,56 @@ leak; Swift Testing cases and leak detection remain enabled.
 ```console
 scripts/preflight.sh
 scripts/format.sh
+scripts/lint.sh
 scripts/test-macos.sh
 scripts/check-macos.sh
 scripts/build-docs.sh
 ```
 
-Preflight requires ripgrep and SwiftFormat. It checks formatting without a cache,
-shell syntax, staged/unstaged diff whitespace and untracked-file whitespace.
+Preflight requires ripgrep, SwiftFormat and SwiftLint. It checks formatting and
+lint without caches, shell syntax, staged/unstaged diff whitespace and
+untracked-file whitespace.
 It does not build, run tests or modify source files. `format.sh` applies the
-repository's SwiftFormat configuration. No SwiftLint policy is configured in
-this package. CI uses SwiftFormat 0.62.1.
+repository's SwiftFormat configuration. `.swiftformat-version` pins the formatter
+for both local checks and CI, so updating the formatter is a deliberate formatting change rather
+than a side effect of a runner image update. Both linting and formatting reject
+a different version. A matching `swiftformat` on PATH works; otherwise run:
+
+```console
+scripts/install-swiftformat.sh
+scripts/install-swiftlint.sh
+# Or install inside the Linux container for container-based preflight:
+scripts/run-linux.sh scripts/install-swiftformat.sh
+scripts/run-linux.sh scripts/install-swiftlint.sh
+```
+
+The installer builds the pinned upstream tag into `.build/tools/`, separately
+for each host OS and architecture. `format.sh` prefers this local installation
+over PATH. It is tooling only, not a package dependency.
+
+`.swiftlint-version` pins SwiftLint independently. Its installer downloads the
+upstream macOS or Linux release binary and verifies the checked-in SHA-256
+checksum before extraction. It requires curl and unzip, which CI provisions;
+install these in a custom Linux container before using the installer there.
+`lint.sh` prefers the host-specific `.build/tools/` installation, otherwise
+requires a matching executable on PATH. By default it does not autocorrect, and treats
+warnings as failures. Neither tool is a library package dependency.
+
+The scope and rationale of both configurations are documented in
+[Style Checks](STYLE-CHECKS.md).
 
 `check-macos.sh` combines formatting, debug/release tests, external consumers,
 optimized code generation and a benchmark smoke run. The Linux and macOS CI
 matrices remain complementary; a passing macOS check does not replace Linux
 validation.
+
+## CI hosts
+
+The hosted workflow is defined in [GitHub Actions](../.github/workflows/ci.yml).
+
+The hosted TSan job sets `vm.mmap_rnd_bits=28` on its disposable Linux VM
+before starting the Noble container. This allows TSan to reserve its shadow
+memory without weakening the container sandbox. Local scripts do not change
+kernel settings.
+
+The workflow owns runner setup and matrices; validation behaviour belongs to the shared scripts.

@@ -12,6 +12,9 @@ fi
 printf 'preflight: checking formatting\n'
 "${ROOT_DIR}/scripts/format.sh" --lint
 
+echo "preflight: checking lint rules"
+"${ROOT_DIR}/scripts/lint.sh"
+
 echo "preflight: checking shell syntax"
 while IFS= read -r script; do
   bash -n "${script}"

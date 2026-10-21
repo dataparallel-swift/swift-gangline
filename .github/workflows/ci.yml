@@ -15,15 +15,23 @@ concurrency:
 
 jobs:
   formatting:
-    name: SwiftFormat
-    runs-on: macos-26
+    name: Preflight
+    runs-on: ubuntu-latest
     timeout-minutes: 10
+    container:
+      image: docker.io/library/swift:6.3.3-noble
     steps:
       - uses: actions/checkout@v7
-      - name: Verify SwiftFormat version
-        run: test "$(swiftformat --version)" = "0.62.1"
-      - name: Check formatting
-        run: scripts/format.sh --lint --reporter github-actions-log
+      - name: Install preflight tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ripgrep curl unzip
+          scripts/install-swiftformat.sh
+          scripts/install-swiftlint.sh
+      - name: Check formatting and scripts
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          scripts/preflight.sh
 
   linux:
     name: Linux / Swift ${{ matrix.swift }}

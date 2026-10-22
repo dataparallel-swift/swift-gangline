@@ -74,6 +74,7 @@ VISIBLE_PIPELINE_IR="$(
 )"
 OPAQUE_PIPELINE_IR="$(extract_function gangline_codegen_opaque_pipeline)"
 SYNC_TERMINAL_IR="$(extract_mangled_function visibleSynchronousTerminaly)"
+SYNC_ARRAY_IR="$(extract_mangled_function visibleSynchronousArrayy)"
 
 [[ -n "${VISIBLE_INDEX_IR}" ]] || fail "visible Index probe marker is missing"
 [[ -n "${CROSS_MODULE_INDEX_IR}" ]] || fail "cross-module Index probe marker is missing"
@@ -81,6 +82,7 @@ SYNC_TERMINAL_IR="$(extract_mangled_function visibleSynchronousTerminaly)"
 [[ -n "${VISIBLE_PIPELINE_IMPLEMENTATION_IR}" ]] || fail "visible pipeline implementation is missing"
 [[ -n "${OPAQUE_PIPELINE_IR}" ]] || fail "opaque pipeline probe marker is missing"
 [[ -n "${SYNC_TERMINAL_IR}" ]] || fail "synchronous terminal implementation is missing"
+[[ -n "${SYNC_ARRAY_IR}" ]] || fail "synchronous Array implementation is missing"
 
 if ! grep -Eq 'define .*@gangline_codegen_index_visible\(i64[^,]*, i64' <<<"${VISIBLE_INDEX_IR}"; then
   fail "Index<2> did not lower to two scalar Int arguments"
@@ -116,9 +118,31 @@ if ! grep -Eq 'store (double|<[0-9]+ x double>)' <<<"${SYNC_TERMINAL_IR}"; then
   fail "the synchronous terminal did not expose its output loop"
 fi
 
+ARRAY_IR="${SYNC_ARRAY_IR}"
+ARRAY_NOTE='one final buffer allocation, no scratch, element move or closure overhead'
+if swiftc --version | grep -Eq 'Swift version 6\.2\.'; then
+  # Swift 6.2 leaves the standard Array initializer and pipeline closures out of
+  # line. Check storage across this fixture module; report the fusion limitation.
+  ARRAY_IR="$(<"${IR_PATH}")"
+  ARRAY_NOTE='one final buffer allocation, no scratch or move; Swift 6.2 retains pipeline closures'
+else
+  if grep -Eq 'call [^@]* %[[:alnum:]_.]+\(|swift_allocObject|swift_retain|swift_release' <<<"${SYNC_ARRAY_IR}"; then
+    fail "synchronous Array materialization retained closure overhead"
+  fi
+  if ! grep -Eq 'store (double|<[0-9]+ x double>)' <<<"${SYNC_ARRAY_IR}"; then
+    fail "synchronous Array materialization did not expose its output loop"
+  fi
+fi
+if grep -Eq 'swift_slowAlloc|swift_slowDealloc|llvm\.memcpy|llvm\.memmove' <<<"${ARRAY_IR}"; then
+  fail "synchronous Array materialization retained scratch or an element move"
+fi
+ARRAY_ALLOCATIONS="$(grep -Ec 'call .*allocateBufferUninitialized' <<<"${ARRAY_IR}" || true)"
+[[ "${ARRAY_ALLOCATIONS}" == 1 ]] || fail "synchronous Array materialization must allocate only its final buffer"
+
 printf 'codegen checks passed\n'
 printf '  Index<2>: scalarized in visible and opaque cross-module calls\n'
 printf '  visible pointwise pipeline: no indirect calls or closure allocation\n'
 printf '  synchronous terminal: visible output loop, no indirect calls or closure ownership overhead\n'
+printf '  synchronous Array: %s\n' "${ARRAY_NOTE}"
 printf '  opaque pointwise pipeline: %s indirect call(s), reported only\n' "${OPAQUE_INDIRECT_CALLS}"
 printf '  optimized IR: %s\n' "${IR_PATH}"

@@ -5,14 +5,15 @@ Choose between owned materialization and explicit raw-buffer terminals.
 ## Overview
 
 For ordinary host-side use, materialize a source with
-`Array.init(_:using:with:)`. The initializer owns temporary storage across the
-asynchronous backend call and returns elements in row-major order.
+`Array.init(_:using:with:)`. Elements are returned in row-major order.
+Synchronous execution writes directly into the Array's final storage;
+asynchronous execution owns temporary storage across the backend call.
 
 ```swift
 let values = Array(source, using: .sequential())
 ```
 
-For nontrivial elements, the implementation tracks which temporary slots were
+For nontrivial elements, the implementation tracks which slots were
 initialized so it can destroy exactly those elements if execution fails. When
 `Element` is `BitwiseCopyable`, a specialized implementation omits that tracking
 buffer because partially initialized storage can be discarded without element
@@ -20,23 +21,23 @@ destruction.
 
 ### Array Materialization Cost
 
-The backend call is asynchronous, while
 `Array.init(unsafeUninitializedCapacity:initializingWith:)` provides access to
-the Array's storage only for the duration of a synchronous closure. Gangline
-therefore cannot initialize that final storage directly: it allocates scratch
-storage, awaits the backend, allocates the Array, and moves every element into
-the Array in a second pass.
+final storage only for the duration of a synchronous closure. A synchronous
+backend fits within that scope, so `using: .sequential()` writes directly into
+the final allocation with no temporary element buffer or move. Nontrivial
+elements still require an O(*n*) Boolean initialization map for partial-failure
+cleanup. The `BitwiseCopyable` specialization omits that map as well.
 
-This means `Array.init(_:using:with:)` uses O(*n*) temporary element storage and
-pays for one full move in addition to source evaluation. For nontrivial elements
-it also allocates and writes an O(*n*) Boolean initialization map so a failed
-execution can destroy exactly the slots that completed. The `BitwiseCopyable`
-specialization omits that map, but not the element scratch allocation or move.
+An asynchronous backend cannot run within that initialization scope. Its
+materialization path allocates O(*n*) temporary element storage, awaits execution,
+then moves every element into the Array in a second pass. Nontrivial elements
+also require the initialization map; `BitwiseCopyable` omits the map but not the
+element scratch allocation or move.
 Empty sources return `[]` without allocating scratch or launching the backend.
 
 Use `Pull.drain(into:using:with:)` or
 `Pull.drain(initializing:using:with:)` with suitably managed storage when this
-extra allocation and pass matter. Storage adapters can also provide owned
+asynchronous staging allocation and pass matter. Storage adapters can also provide owned
 materialization directly into their own final allocation, without an Array
 staging buffer or move.
 

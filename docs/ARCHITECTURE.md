@@ -64,6 +64,28 @@ retains the ergonomic Array initializer, but the standard Array construction
 scope cannot span an asynchronous launch. Its different materialization cost is
 documented in [Terminal Storage](../Sources/Gangline/Gangline.docc/Articles/TerminalStorage.md).
 
+Synchronous Array construction uses the standard initialization closure to expose
+the final allocation directly. The initialized count stays zero while the backend
+runs: sparse progress is not an initialized prefix. After a successful join, the
+full count transfers destruction responsibility to Array; after failure, the
+constructor destroys exactly the flagged slots before leaving that closure with
+count zero. Bitwise-copyable elements need neither a flag allocation nor destruction.
+The asynchronous path retains temporary element storage and a final move.
+
+The initialization closure is deliberately nonthrowing. Swift 6.2 erases the
+standard initializer's rethrows to any Error even for a typed-throwing closure.
+A typed do/catch records an optional failure inside the closure and rethrows it
+afterward, preserving the backend's Failure without a cast. On Swift 6.3/6.4 the
+specialized nonthrowing bitwise path reduces to one final Array allocation and a
+visible output loop in the maintained codegen fixture, with no scratch allocation,
+copy/move pass or closure ownership overhead. The bitwise synchronous initializer
+is explicitly always-inlined to expose the producer graph on 6.4; ordinary
+inlinable visibility alone left pipeline closures allocated at this boundary.
+Swift 6.2 still leaves the standard Array initialization scope out of line and
+retains pipeline closures. Its gate checks the absence of element scratch/moves
+across the fixture module and reports that bounded fusion limitation rather than
+claiming the newer compilers' result.
+
 For iterative computations, explicit reusable ownership avoids allocating scratch
 on every operation. A reference-semantic, fixed-count buffer provides stable
 storage for retained source/sink pairs. Ordinary CoW collection mutation is not

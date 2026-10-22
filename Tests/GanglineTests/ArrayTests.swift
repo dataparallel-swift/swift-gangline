@@ -130,6 +130,41 @@ private struct BitwiseValue: BitwiseCopyable, Equatable, Sendable {
     let value: Int
 }
 
+private enum ArraySynchronousContext: Equatable, Sendable {
+    case complete
+    case reject
+    case partial
+}
+
+private struct ArraySynchronousBackend<P: ExecutionErrorPolicy>: SynchronousBackend
+    where P.BackendFailure == ArrayBackendFailure
+{
+    typealias Errors = P
+    static var defaultContext: ArraySynchronousContext {
+        .complete
+    }
+
+    static func parallelFor<let Rank: Int>(
+        _ shape: Shape<Rank>,
+        with context: borrowing ArraySynchronousContext,
+        _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
+    ) throws(P.Failure) {
+        if context == .reject {
+            throw P.backend(.unavailable)
+        }
+        for offset in (0 ..< shape.size).reversed() {
+            if context == .partial, offset.isMultiple(of: 2) {
+                continue
+            }
+            do { try body(shape.delinearize(offset)) }
+            catch { throw P.body(error) }
+        }
+        if context == .partial {
+            throw P.backend(.unavailable)
+        }
+    }
+}
+
 /// Uses atomics because Linux TSan does not reliably recognize
 /// `Synchronization.Mutex` as synchronization in test bookkeeping.
 private final class LifetimeState: Sendable {
@@ -154,6 +189,87 @@ private final class TrackedElement: @unchecked Sendable {
 
 @Suite("Array materialization")
 struct ArrayTests {
+    @Test(arguments: [0, 1, 7, 64])
+    func synchronousInitOwnsOutOfOrderElements(_ count: Int) throws {
+        let lifetime = LifetimeState()
+        let source = Pull(shape: Shape([count])) { TrackedElement($0[0], lifetime: lifetime) }
+        var values: [TrackedElement]? = try Array(
+            source, using: ArraySynchronousBackend<BackendErrors<ArrayBackendFailure>>()
+        )
+
+        #expect(values?.map(\.value) == Array(0 ..< count))
+        withExtendedLifetime(values) {
+            #expect(lifetime.constructions.load(ordering: .relaxed) == count)
+            #expect(lifetime.destructions.load(ordering: .relaxed) == 0)
+        }
+        values = nil
+        #expect(lifetime.destructions.load(ordering: .relaxed) == count)
+    }
+
+    @Test(arguments: [1, 2, 7, 64])
+    func synchronousInitDestroysSparseSlotsOnBackendFailure(_ count: Int) {
+        let lifetime = LifetimeState()
+        let source = Pull(shape: Shape([count])) { TrackedElement($0[0], lifetime: lifetime) }
+
+        #expect(throws: ArrayBackendFailure.unavailable) {
+            _ = try Array(source, using: ArraySynchronousBackend<BackendErrors<ArrayBackendFailure>>(), with: .partial)
+        }
+
+        #expect(lifetime.constructions.load(ordering: .relaxed) == count / 2)
+        #expect(lifetime.destructions.load(ordering: .relaxed) == count / 2)
+    }
+
+    @Test func synchronousInitDestroysNonprefixSlotsOnBodyFailure() {
+        let count = 64
+        let stoppedAt = 17
+        let lifetime = LifetimeState()
+        let source = Pull<1, SourceFailure, TrackedElement>(shape: Shape([count])) {
+            index throws(SourceFailure) in
+            if index[0] == stoppedAt {
+                throw .stopped(stoppedAt)
+            }
+            return TrackedElement(index[0], lifetime: lifetime)
+        }
+
+        #expect(throws: ExecutionError<SourceFailure, ArrayBackendFailure>.body(.stopped(stoppedAt))) {
+            _ = try Array(source, using: ArraySynchronousBackend<CombinedErrors<SourceFailure, ArrayBackendFailure>>())
+        }
+
+        #expect(lifetime.constructions.load(ordering: .relaxed) == count - stoppedAt - 1)
+        #expect(lifetime.destructions.load(ordering: .relaxed) == count - stoppedAt - 1)
+    }
+
+    @Test func synchronousBitwiseInitPreservesPartialBackendFailure() {
+        let source = Pull(shape: Shape([7])) { BitwiseValue(value: $0[0]) }
+
+        #expect(throws: ArrayBackendFailure.unavailable) {
+            _ = try Array(source, using: ArraySynchronousBackend<BackendErrors<ArrayBackendFailure>>(), with: .partial)
+        }
+    }
+
+    @Test func synchronousEmptyInitSkipsBackendForBothPaths() throws {
+        let lifetime = LifetimeState()
+        let source = Pull(shape: Shape([0])) { TrackedElement($0[0], lifetime: lifetime) }
+        let bitwise = Pull(shape: Shape([0])) { BitwiseValue(value: $0[0]) }
+        let backend = ArraySynchronousBackend<BackendErrors<ArrayBackendFailure>>()
+
+        #expect(try Array(source, using: backend, with: .reject).isEmpty)
+        #expect(try Array(bitwise, using: backend, with: .reject).isEmpty)
+        #expect(lifetime.constructions.load(ordering: .relaxed) == 0)
+        #expect(lifetime.destructions.load(ordering: .relaxed) == 0)
+    }
+
+    @Test func synchronousLaunchFailureDoesNotProduceElements() {
+        let lifetime = LifetimeState()
+        let source = Pull(shape: Shape([7])) { TrackedElement($0[0], lifetime: lifetime) }
+
+        #expect(throws: ArrayBackendFailure.unavailable) {
+            _ = try Array(source, using: ArraySynchronousBackend<BackendErrors<ArrayBackendFailure>>(), with: .reject)
+        }
+        #expect(lifetime.constructions.load(ordering: .relaxed) == 0)
+        #expect(lifetime.destructions.load(ordering: .relaxed) == 0)
+    }
+
     @Test func initFromPullMaterializesInRowMajorOrder() {
         let pull = Pull(shape: Shape<2>([2, 3])) { ix in
             ix[0] * 10 + ix[1]

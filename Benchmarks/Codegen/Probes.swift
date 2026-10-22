@@ -53,3 +53,10 @@ public func visibleSynchronousTerminal(_ output: UnsafeMutablePointer<Double>, _
         .map { $0 + 1 }
     source.drain(into: UnsafeMutableBufferPointer(start: output, count: count), using: .sequential())
 }
+
+public func visibleSynchronousArray(_ count: Int) -> [Double] {
+    let source = Pull(shape: Shape<1>([count])) { index in Double(index[0]) }
+        .map { $0 * 2 }
+        .map { $0 + 1 }
+    return Array(source, using: .sequential())
+}

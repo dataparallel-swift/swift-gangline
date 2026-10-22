@@ -27,8 +27,8 @@ public extension Array {
     /// be destroyed. On success, the elements are moved into the Array's storage.
     /// When `Element` is `BitwiseCopyable`, a constrained overload omits the flag
     /// buffer because partially initialized scratch storage needs no destruction.
-    /// This entails one scratch allocation and one full move into the Array; use
-    /// a raw-buffer terminal when avoiding that storage and move is important.
+    /// Asynchronous execution requires temporary element storage and one full move
+    /// into the Array. The synchronous overload writes directly into final storage.
     /// An empty source returns an empty Array without launching the backend.
     /// Omit `context` to use ``AsynchronousBackend/defaultContext`` or pass an explicit
     /// context to select runtime backend state.
@@ -84,7 +84,11 @@ public extension Array {
         self = result
     }
 
-    /// Synchronous execution using the selected backend.
+    /// Materializes directly into the Array's final storage using a synchronous backend.
+    ///
+    /// Per-slot initialization flags allow exact cleanup after a partial
+    /// failure; there is no temporary element buffer or final move. Empty
+    /// sources return without allocating flags or launching the backend.
     @inlinable
     init<let Rank: Int, Failure: Error, B: SynchronousBackend>(
         _ pull: Pull<Rank, Failure, Element>,
@@ -98,35 +102,37 @@ public extension Array {
             return
         }
 
-        let elements = UnsafeMutableBufferPointer<Element>.allocate(capacity: count)
         let initialized = UnsafeMutableBufferPointer<Bool>.allocate(capacity: count)
         initialized.initialize(repeating: false)
-        var elementsWereMoved = false
         defer {
-            if !elementsWereMoved {
-                for offset in 0 ..< count where initialized[offset] {
-                    elements.baseAddress!.advanced(by: offset).deinitialize(count: 1)
-                }
-            }
-            elements.deallocate()
             initialized.deinitialize()
             initialized.deallocate()
         }
 
-        let flags = fill(shape: shape, repeating: true).setFailureType(to: Failure.self)
-        let source = zip(pull, flags)
-        let sink = contrazip(
-            Push<Rank, Failure, Element>(shape: shape, initializing: elements),
-            Push<Rank, Failure, Bool>(shape: shape, into: initialized)
-        )
-        try sink.drain(from: source, using: backend, with: context)
-
-        let result = Array(unsafeUninitializedCapacity: count) { buffer, initializedCount in
-            buffer.baseAddress!.moveInitialize(from: elements.baseAddress!, count: count)
-            initializedCount = count
+        // Keep the closure nonthrowing: Swift 6.2 erases Array rethrows to any Error.
+        var failure: B.Failure?
+        self = Array(unsafeUninitializedCapacity: count) { buffer, initializedCount in
+            let flags = fill(shape: shape, repeating: true).setFailureType(to: Failure.self)
+            let source = zip(pull, flags)
+            let sink = contrazip(
+                Push<Rank, Failure, Element>(shape: shape, initializing: buffer),
+                Push<Rank, Failure, Bool>(shape: shape, into: initialized)
+            )
+            do throws(B.Failure) {
+                try sink.drain(from: source, using: backend, with: context)
+                initializedCount = count
+            } catch {
+                failure = error
+                // The backend has joined. Array owns no elements yet, so destroy
+                // exactly the completed slots before its empty allocation unwinds.
+                for offset in 0 ..< count where initialized[offset] {
+                    buffer.baseAddress!.advanced(by: offset).deinitialize(count: 1)
+                }
+            }
         }
-        elementsWereMoved = true
-        self = result
+        if let failure {
+            throw failure
+        }
     }
 }
 
@@ -160,8 +166,12 @@ public extension Array where Element: BitwiseCopyable {
         }
     }
 
-    /// Synchronous execution using the selected backend.
+    /// Materializes bitwise-copyable elements directly into final Array storage.
+    ///
+    /// Uses neither temporary element storage nor initialization flags. Empty
+    /// sources return without launching the backend.
     @inlinable
+    @inline(__always) // Keep the producer graph visible through this allocation boundary on Swift 6.4.
     init<let Rank: Int, Failure: Error, B: SynchronousBackend>(
         _ pull: Pull<Rank, Failure, Element>,
         using backend: B,
@@ -173,16 +183,18 @@ public extension Array where Element: BitwiseCopyable {
             return
         }
 
-        let elements = UnsafeMutableBufferPointer<Element>.allocate(capacity: count)
-        defer {
-            elements.deallocate()
-        }
-
-        try pull.drain(initializing: elements, using: backend, with: context)
-
+        // Keep the closure nonthrowing: Swift 6.2 erases Array rethrows to any Error.
+        var failure: B.Failure?
         self = Array(unsafeUninitializedCapacity: count) { buffer, initializedCount in
-            buffer.baseAddress!.moveInitialize(from: elements.baseAddress!, count: count)
-            initializedCount = count
+            do throws(B.Failure) {
+                try pull.drain(initializing: buffer, using: backend, with: context)
+                initializedCount = count
+            } catch {
+                failure = error
+            }
+        }
+        if let failure {
+            throw failure
         }
     }
 }

@@ -34,15 +34,41 @@ public func treeReductionScratchCount(_ elementCount: Int) -> Int {
 }
 
 public extension Pull where Element: Sendable {
+    /// Reduces row-major elements with a fixed adjacent-pair tree into a scalar sink.
+    ///
+    /// Each level combines adjacent operands from left to right and carries an
+    /// odd final operand forward. The initial result is combined once, on the
+    /// left of the final tree value; empty input writes it without combining.
+    /// Unlike a sequential left fold, this changes parenthesization. Associativity
+    /// is needed for regrouping to preserve a mathematical result, but commutativity
+    /// is not. Evaluation may be concurrent and is not globally ordered.
+    ///
+    /// Scratch must be initialized, have at least
+    /// ``treeReductionScratchCount(_:)`` elements, and address disjoint slots.
+    /// Scratch, source storage and output storage must not overlap. All storage
+    /// must remain valid through completion; this operation does not allocate
+    /// element storage or extend borrowed storage lifetimes.
+    ///
+    /// On success, each source index is produced once and the scalar sink is
+    /// consumed once. Scratch remains initialized after success or failure, but
+    /// its contents are unspecified. Intermediate passes join before the next
+    /// begins; all launched work joins before this call returns or throws.
+    /// The output is reached only after intermediate passes succeed. A failing
+    /// output sink may already have performed side effects; no rollback occurs.
+    ///
+    /// Producer, combining and output errors are body failures; launch errors
+    /// are backend failures. The selected backend policy determines the thrown type.
+    /// Cancellation follows the backend contract without an additional check
+    /// between passes. See <doc:Reductions> for grouping and sink-fusion examples.
     @inlinable
-    internal func _reduceTree<B: Backend>(
+    func reduceTree<B: Backend>(
         _ initialResult: Element,
         _ combining: @Sendable @escaping (Element, Element) throws(Failure) -> Element,
         into output: Push<0, Failure, Element>,
         scratch: MutableStorageView<1, Element>,
-        using _: B.Type,
-        with context: B.Context
-    ) async throws(ExecutionError<Failure, B.Failure>) {
+        using backend: B,
+        with context: B.Context = B.defaultContext
+    ) async throws(B.Failure) where B.BodyFailure == Failure {
         let requiredScratchCount = treeReductionScratchCount(shape.size)
         precondition(
             scratch.shape.size >= requiredScratchCount,
@@ -73,7 +99,7 @@ public extension Pull where Element: Sendable {
             let destination = scratch.sink
                 .shifted(by: scratchOffset, count: nextCount)
                 .setFailureType(to: Failure.self)
-            try await destination.drain(from: next, using: B.self, with: context)
+            try await destination.drain(from: next, using: backend, with: context)
 
             current = scratch.source
                 .slice(scratchOffset ..< scratchOffset + nextCount)
@@ -90,95 +116,68 @@ public extension Pull where Element: Sendable {
             }
             return try combining(initialResult, finalInput.produce(at: [0]))
         }
-        try await output.drain(from: result, using: B.self, with: context)
+        try await output.drain(from: result, using: backend, with: context)
     }
 
-    /// Reduces row-major elements with a fixed adjacent-pair tree into a scalar sink.
+    /// Synchronous execution using the selected backend.
     ///
-    /// Each level combines adjacent operands from left to right and carries an
-    /// odd final operand forward. The initial result is combined once, on the
-    /// left of the final tree value; empty input writes it without combining.
-    /// Unlike a sequential left fold, this changes parenthesization. Associativity
-    /// is needed for regrouping to preserve a mathematical result, but commutativity
-    /// is not. Evaluation may be concurrent and is not globally ordered.
-    ///
-    /// Scratch must be initialized, have at least
-    /// ``treeReductionScratchCount(_:)`` elements, and address disjoint slots.
-    /// Scratch, source storage and output storage must not overlap. All storage
-    /// must remain valid through completion; this operation does not allocate
-    /// element storage or extend borrowed storage lifetimes.
-    ///
-    /// On success, each source index is produced once and the scalar sink is
-    /// consumed once. Scratch remains initialized after success or failure, but
-    /// its contents are unspecified. Intermediate passes join before the next
-    /// begins; all launched work joins before this call returns or throws.
-    /// The output is reached only after intermediate passes succeed. A failing
-    /// output sink may already have performed side effects; no rollback occurs.
-    ///
-    /// Producer, combining and output errors are body failures; launch errors
-    /// are backend failures. Constrained overloads remove impossible channels.
-    /// Cancellation follows the backend contract without an additional check
-    /// between passes. See <doc:Reductions> for grouping and sink-fusion examples.
+    /// Shares the scratch and failure contract of ``reduceTree(_:_:into:scratch:using:with:)-69erz``.
     @inlinable
-    func reduceTree<B: Backend>(
+    func reduceTree<B: SynchronousBackend>(
         _ initialResult: Element,
         _ combining: @Sendable @escaping (Element, Element) throws(Failure) -> Element,
         into output: Push<0, Failure, Element>,
         scratch: MutableStorageView<1, Element>,
-        using _: B.Type,
+        using backend: B,
         with context: B.Context = B.defaultContext
-    ) async throws(ExecutionError<Failure, B.Failure>) {
-        try await _reduceTree(initialResult, combining, into: output, scratch: scratch, using: B.self, with: context)
-    }
+    ) throws(B.Failure) where B.BodyFailure == Failure {
+        let requiredScratchCount = treeReductionScratchCount(shape.size)
+        precondition(
+            scratch.shape.size >= requiredScratchCount,
+            "tree reduction requires at least \(requiredScratchCount) scratch elements; " +
+                "received \(scratch.shape.size)"
+        )
 
-    /// Reduces using a backend that cannot fail independently.
-    ///
-    /// Specialisation of ``reduceTree(_:_:into:scratch:using:with:)-5shee``.
-    @inlinable
-    func reduceTree<B: Backend>(
-        _ initialResult: Element,
-        _ combining: @Sendable @escaping (Element, Element) throws(Failure) -> Element,
-        into output: Push<0, Failure, Element>,
-        scratch: MutableStorageView<1, Element>,
-        using _: B.Type,
-        with context: B.Context = B.defaultContext
-    ) async throws(Failure) where B.Failure == Never {
-        try await _rethrowBody { () async throws(ExecutionError<Failure, Never>) in
-            try await _reduceTree(initialResult, combining, into: output, scratch: scratch, using: B.self, with: context)
+        var current = flatten()
+        var currentCount = current.shape.size
+        var scratchOffset = 0
+
+        // Each level writes a fresh region. A completed terminal publishes it
+        // before the next pass reads it; all scratch slots stay initialized.
+        while currentCount > 1 {
+            let nextCount = currentCount / 2 + currentCount % 2
+            let input = current
+            let inputCount = currentCount
+            let next = Pull<1, Failure, Element>(shape: Shape([nextCount])) {
+                (index: Index<1>) throws(Failure) -> Element in
+                let firstOffset = index[0] * 2
+                let first = try input.produce(at: [firstOffset])
+                guard firstOffset + 1 < inputCount else {
+                    return first
+                }
+                let second = try input.produce(at: [firstOffset + 1])
+                return try combining(first, second)
+            }
+            let destination = scratch.sink
+                .shifted(by: scratchOffset, count: nextCount)
+                .setFailureType(to: Failure.self)
+            try destination.drain(from: next, using: backend, with: context)
+
+            current = scratch.source
+                .slice(scratchOffset ..< scratchOffset + nextCount)
+                .setFailureType(to: Failure.self)
+            currentCount = nextCount
+            scratchOffset += nextCount
         }
-    }
 
-    /// Reduces nonthrowing input using a potentially failing backend.
-    ///
-    /// Specialisation of ``reduceTree(_:_:into:scratch:using:with:)-5shee``.
-    @inlinable
-    func reduceTree<B: Backend>(
-        _ initialResult: Element,
-        _ combining: @Sendable @escaping (Element, Element) throws(Failure) -> Element,
-        into output: Push<0, Failure, Element>,
-        scratch: MutableStorageView<1, Element>,
-        using _: B.Type,
-        with context: B.Context = B.defaultContext
-    ) async throws(B.Failure) where Failure == Never {
-        try await _rethrowBackend { () async throws(ExecutionError<Never, B.Failure>) in
-            try await _reduceTree(initialResult, combining, into: output, scratch: scratch, using: B.self, with: context)
+        let finalInput = current
+        let hasResult = currentCount == 1
+        let result = Pull<0, Failure, Element>(shape: Shape([])) { _ throws(Failure) in
+            guard hasResult else {
+                return initialResult
+            }
+            return try combining(initialResult, finalInput.produce(at: [0]))
         }
-    }
-
-    /// Reduces nonthrowing input using a nonthrowing backend.
-    ///
-    /// Specialisation of ``reduceTree(_:_:into:scratch:using:with:)-5shee``.
-    @inlinable
-    func reduceTree<B: Backend>(
-        _ initialResult: Element,
-        _ combining: @Sendable @escaping (Element, Element) throws(Failure) -> Element,
-        into output: Push<0, Failure, Element>,
-        scratch: MutableStorageView<1, Element>,
-        using _: B.Type,
-        with context: B.Context = B.defaultContext
-    ) async where Failure == Never, B.Failure == Never {
-        await _rethrowNever { () async throws(ExecutionError<Never, Never>) in
-            try await _reduceTree(initialResult, combining, into: output, scratch: scratch, using: B.self, with: context)
-        }
+        try output.drain(from: result, using: backend, with: context)
     }
 }

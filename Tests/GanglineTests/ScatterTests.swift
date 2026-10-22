@@ -23,7 +23,7 @@ private enum ScatterFailure: Error, Equatable, Sendable {
 
 @Suite("Scatter")
 struct ScatterTests {
-    @Test func routesPermutation() async {
+    @Test func routesPermutation() {
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 4)
         buffer.initialize(repeating: 0)
         defer {
@@ -34,12 +34,12 @@ struct ScatterTests {
         let sink = scatter(into: Push(into: buffer), shape: Shape<1>([4])) { index in
             [3 - index[0]]
         }
-        await sink.drain(from: Pull(from: [1, 2, 3, 4]), using: Seq.self)
+        sink.drain(from: Pull(from: [1, 2, 3, 4]), using: .sequential())
 
         #expect(Array(buffer) == [4, 3, 2, 1])
     }
 
-    @Test func changesRank() async {
+    @Test func changesRank() {
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 4)
         buffer.initialize(repeating: 0)
         defer {
@@ -54,13 +54,13 @@ struct ScatterTests {
         let source = Pull(shape: sink.shape) { index in
             index[0] * 10 + index[1]
         }
-        await sink.drain(from: source, using: Seq.self)
+        sink.drain(from: source, using: .sequential())
 
         #expect(sink.shape == Shape<2>([2, 2]))
         #expect(Array(buffer) == [0, 10, 1, 11])
     }
 
-    @Test func dropsNilRoutesAndRemainsLazy() async {
+    @Test func dropsNilRoutesAndRemainsLazy() {
         let mappings = Mutex(0)
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 4)
         buffer.initialize(repeating: -1)
@@ -75,7 +75,7 @@ struct ScatterTests {
         }
 
         #expect(mappings.withLock { $0 } == 0)
-        await sink.drain(from: Pull(from: [10, 11, 12, 13]), using: Seq.self)
+        sink.drain(from: Pull(from: [10, 11, 12, 13]), using: .sequential())
         #expect(mappings.withLock { $0 } == 4)
         #expect(Array(buffer) == [10, -1, 12, -1])
     }

@@ -18,18 +18,18 @@ import Testing
 
 // snippet.example
 
-func pointwiseComposition() async -> [Int] {
+func pointwiseComposition() -> [Int] {
     let a = Pull(from: [1, 2, 3])
     let b = Pull(from: [10, 20, 30])
 
     let sums = zip(a, b).map { a, b in a + b }
     // Produces [22, 44, 66].
-    return await Array(sums.map { $0 * 2 }, using: Seq.self)
+    return Array(sums.map { $0 * 2 }, using: .sequential())
 }
 
 // snippet.end
 
 @Test
-func pointwiseCompositionExample() async {
-    #expect(await pointwiseComposition() == [22, 44, 66])
+func pointwiseCompositionExample() {
+    #expect(pointwiseComposition() == [22, 44, 66])
 }

@@ -82,8 +82,8 @@ struct MulticoreReductionTests {
             { lhs, rhs in Pair(x: lhs.x + rhs.x, y: lhs.y + rhs.y) },
             into: output.view(shape: Shape<0>([])).sink,
             scratch: scratch.view(shape: Shape([scratch.x.count])),
-            using: Par.self,
-            with: Par.Context(maximumTaskCount: 8)
+            using: .parallel(),
+            with: MulticoreContext(maximumTaskCount: 8)
         )
 
         #expect(output.x[0] == count * (count + 1) / 2)
@@ -105,8 +105,8 @@ struct MulticoreReductionTests {
             { lhs, rhs in Pair(x: lhs.x + rhs.x, y: lhs.y + rhs.y) },
             into: output.view(shape: Shape<0>([])).sink,
             scratch: scratch.view(shape: Shape([scratch.x.count])),
-            using: Par.self,
-            with: Par.Context(maximumTaskCount: 8)
+            using: .parallel(),
+            with: MulticoreContext(maximumTaskCount: 8)
         )
 
         #expect(output.view(shape: Shape<0>([])).source.produce(at: []) == Pair(

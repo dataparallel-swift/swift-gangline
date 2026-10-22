@@ -16,44 +16,40 @@ import GanglineCore
 
 /// A serial reference backend.
 ///
-/// `Seq` runs each index on the current task in row-major order. It is useful
+/// `Seq` runs each index synchronously on the calling thread in row-major order. It is useful
 /// for tests, debugging, and as the semantic reference for concurrent backends.
 /// It deliberately ignores task cancellation, runs the complete shape, and
-/// retains `Failure == Never`; use a cancellation-aware backend when cooperative
+/// retains `BackendFailure == Never`; use a cancellation-aware backend when cooperative
 /// cancellation is required. Its `Backend.Context` is `Void`, so omitted
-/// contexts have no runtime payload.
-public enum Seq: Backend {
-    public typealias Failure = Never
+/// contexts have no runtime payload. Prefer `using: .sequential()` at terminals
+/// to infer the body error and select the synchronous interface in any scope.
+public struct Seq<BodyFailure: Error>: SynchronousBackend {
+    public typealias Errors = BodyErrors<BodyFailure>
     public typealias Context = Void
+
+    @inlinable
+    public init() {}
 
     /// Runs `body` once for each index in `shape`, in row-major order, without
     /// observing task cancellation.
     @inlinable
-    public static func parallelFor<let Rank: Int, BodyFailure: Error>(
+    public static func parallelFor<let Rank: Int>(
         _ shape: Shape<Rank>,
         with _: borrowing Context,
         _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
-    ) async throws(ExecutionError<BodyFailure, Never>) {
+    ) throws(BodyFailure) {
         if Rank == 1 {
             var index = Index<Rank>(repeating: 0)
             for offset in 0 ..< shape.extent[0] {
                 index[0] = offset
-                do {
-                    try body(index)
-                } catch {
-                    throw .body(error)
-                }
+                try body(index)
             }
             return
         }
 
         var ix = Index<Rank>(repeating: 0)
         for _ in 0 ..< shape.size {
-            do {
-                try body(ix)
-            } catch {
-                throw .body(error)
-            }
+            try body(ix)
             var d = Rank - 1
             while d >= 0 {                    // carry-propagating increment (row-major: last axis fastest)
                 ix[d] += 1
@@ -64,5 +60,13 @@ public enum Seq: Backend {
                 d -= 1
             }
         }
+    }
+}
+
+public extension SynchronousBackend {
+    /// Selects serial, synchronous execution with the pipeline's inferred error.
+    @inlinable
+    static func sequential<E: Error>() -> Seq<E> where Self == Seq<E> {
+        Seq()
     }
 }

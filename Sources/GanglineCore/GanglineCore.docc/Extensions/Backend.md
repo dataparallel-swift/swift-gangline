@@ -1,10 +1,40 @@
-# ``GanglineCore/Backend``
+# ``GanglineCore/AsynchronousBackend``
 
 ## Implementation Requirements
 
 A backend owns scheduling and completion but not the body beyond one
 ``parallelFor(_:with:_:)`` call. Preserve body and backend failures in the correct
-``GanglineCore/ExecutionError`` case, including when several failures race.
+origin, including when several failures race. Its error policy chooses a direct
+error type or the ``GanglineCore/ExecutionError`` tagged sum.
+
+The value passed to `using:` is a selection token; execution still calls static
+requirements. Prefer contextual selectors such as `.sequential()` and `.parallel()`.
+``GanglineCore/SynchronousBackend`` refines this interface with synchronous
+execution and inherits a default async bridge. The bridge invokes the synchronous
+requirement inline, without creating tasks or making a blocking backend
+cooperative. Swift's normal async executor and isolation rules still apply.
+
+## Configuring Errors
+
+A backend configuration accepts one body error type. Use
+``GanglineCore/BodyErrors`` for executors that cannot fail independently,
+``GanglineCore/BackendErrors`` for nonthrowing bodies on a fallible executor,
+and ``GanglineCore/CombinedErrors`` when either origin can fail. A fallible
+backend can expose overloaded contextual selectors that choose its policy from
+the pipeline type, so each terminal needs only sync and async forms.
+
+Inject errors with `Errors.body` or `Errors.backend`. `Errors.classify` must
+recover the unchanged error and its origin. Tests can normalize any policy
+through that operation; normal execution need not construct a tagged sum.
+The backend aliases mirror its policy: `BodyFailure` and `BackendFailure` name
+the two origins, while `Failure` is the error actually thrown by execution.
+Keep shared context types outside error-generic backend types so contexts can
+be reused across different pipeline error configurations.
+
+On Swift 6.2/6.3, a concrete non-generic witness with `BodyFailure == Never` and
+a rank-generic `Index` closure can crash SILGen during witness reabstraction.
+Keeping the backend generic over its body error or policy avoids that compiler
+bug, even when instantiated with `Never`. The built-in backends use this form.
 
 The backend type is a static implementation identity selected at the terminal.
 Runtime state belongs in ``Context`` so multiple pools, devices, streams, or
@@ -39,9 +69,9 @@ Correctness-only reference backends may deliberately omit it.
 ## Cancellation
 
 Task cancellation is cooperative and observing it is an optional backend
-policy. A cancellation-aware backend includes cancellation in `Failure`,
-reports it through `ExecutionError.backend(_:)`, and may skip indexed bodies
-that have not begun. A backend with `Failure == Never` ignores task cancellation
+policy. A cancellation-aware backend includes cancellation in `BackendFailure`,
+reports it through `Errors.backend`, and may skip indexed bodies
+that have not begun. A backend with `BackendFailure == Never` ignores task cancellation
 and continues to normal completion or a body failure.
 
 Cancellation never weakens the completion barrier. Every body that began must
@@ -60,15 +90,23 @@ captured storage.
 
 ### Requirements
 
-- ``GanglineCore/Backend/Failure``
-- ``GanglineCore/Backend/Context``
-- ``GanglineCore/Backend/defaultContext``
-- ``GanglineCore/Backend/parallelFor(_:with:_:)``
+- ``GanglineCore/AsynchronousBackend/Errors``
+- ``GanglineCore/AsynchronousBackend/BodyFailure``
+- ``GanglineCore/AsynchronousBackend/BackendFailure``
+- ``GanglineCore/AsynchronousBackend/Failure``
+- ``GanglineCore/AsynchronousBackend/Context``
+- ``GanglineCore/AsynchronousBackend/defaultContext``
+- ``GanglineCore/AsynchronousBackend/parallelFor(_:with:_:)``
 
 ### Default Execution
 
-- ``GanglineCore/Backend/parallelFor(_:_:)``
+- ``GanglineCore/AsynchronousBackend/parallelFor(_:_:)``
+- ``GanglineCore/SynchronousBackend``
 
 ### Error Classification
 
 - ``GanglineCore/ExecutionError``
+- ``GanglineCore/ExecutionErrorPolicy``
+- ``GanglineCore/BodyErrors``
+- ``GanglineCore/BackendErrors``
+- ``GanglineCore/CombinedErrors``

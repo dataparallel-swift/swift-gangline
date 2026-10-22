@@ -73,12 +73,12 @@ struct MutableStorageViewTests {
         let view = TestStorage(repeating: -1, count: shape.size).view(shape: shape)
         let input = indices(shape: shape).map { shape.linearize($0) }
 
-        await view.sink.drain(from: input, using: ReferenceTaskGroupBackend.self)
-        let first = await Array(view.source, using: ReferenceTaskGroupBackend.self)
+        await view.sink.drain(from: input, using: ReferenceTaskGroupBackend())
+        let first = await Array(view.source, using: ReferenceTaskGroupBackend())
         #expect(first == Array(0 ..< shape.size))
 
-        await view.sink.drain(from: input.map { $0 + 1 }, using: ReferenceTaskGroupBackend.self)
-        let second = await Array(view.source, using: ReferenceTaskGroupBackend.self)
+        await view.sink.drain(from: input.map { $0 + 1 }, using: ReferenceTaskGroupBackend())
+        let second = await Array(view.source, using: ReferenceTaskGroupBackend())
         #expect(second == Array(1 ... shape.size))
     }
 

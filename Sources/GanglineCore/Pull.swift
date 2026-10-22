@@ -114,41 +114,6 @@ public struct Pull<let Rank: Int, Failure: Error, Element>: Sendable {
         try _produce(index)
     }
 
-    @inlinable
-    func _drain<B: Backend>(
-        into buffer: UnsafeMutableBufferPointer<Element>,
-        using _: B.Type,
-        with context: borrowing B.Context
-    ) async throws(ExecutionError<Failure, B.Failure>) {
-        precondition(
-            buffer.count == shape.size,
-            "drain(into:using:with:) requires buffer count (\(buffer.count)) " +
-                "to equal source element count (\(shape.size))"
-        )
-        let buffer = UncheckedSendable(buffer)
-        try await B.parallelFor(shape, with: context) { ix throws(Failure) in
-            buffer.value[shape.linearize(ix)] = try produce(at: ix)
-        }
-    }
-
-    @inlinable
-    func _drain<B: Backend>(
-        initializing buffer: UnsafeMutableBufferPointer<Element>,
-        using _: B.Type,
-        with context: borrowing B.Context
-    ) async throws(ExecutionError<Failure, B.Failure>) {
-        precondition(
-            buffer.count == shape.size,
-            "drain(initializing:using:with:) requires buffer count (\(buffer.count)) " +
-                "to equal source element count (\(shape.size))"
-        )
-        let buffer = UncheckedSendable(buffer)
-        try await B.parallelFor(shape, with: context) { ix throws(Failure) in
-            let value = try produce(at: ix)
-            buffer.value.initializeElement(at: shape.linearize(ix), to: value)
-        }
-    }
-
     /// Assigns every element of this source into an initialized raw buffer.
     ///
     /// This is a low-level terminal for callers that want direct control over
@@ -163,60 +128,44 @@ public struct Pull<let Rank: Int, Failure: Error, Element>: Sendable {
     /// unchanged. Because the buffer was already initialized, normal buffer
     /// cleanup remains valid after failure.
     ///
-    /// A producer failure is returned as ``ExecutionError/body(_:)`` and a
-    /// backend failure as ``ExecutionError/backend(_:)``. Constrained overloads
-    /// remove an impossible side of this sum when either failure type is
-    /// `Never`. Omit `context` to use ``Backend/defaultContext`` or pass an
+    /// Producer errors are body failures. The backend's error policy reports
+    /// direct errors or an ``ExecutionError`` preserving their origin.
+    /// Omit `context` to use ``AsynchronousBackend/defaultContext`` or pass an
     /// explicit context to select runtime backend state.
     @inlinable
     public func drain<B: Backend>(
         into buffer: UnsafeMutableBufferPointer<Element>,
-        using _: B.Type,
+        using _: B,
         with context: B.Context = B.defaultContext
-    ) async throws(ExecutionError<Failure, B.Failure>) {
-        try await _drain(into: buffer, using: B.self, with: context)
-    }
-
-    /// Assigns every element using a backend that cannot fail independently.
-    ///
-    /// Specialisation of ``drain(into:using:with:)-220jb``.
-    @inlinable
-    public func drain<B: Backend>(
-        into buffer: UnsafeMutableBufferPointer<Element>,
-        using _: B.Type,
-        with context: B.Context = B.defaultContext
-    ) async throws(Failure) where B.Failure == Never {
-        try await _rethrowBody { () async throws(ExecutionError<Failure, Never>) in
-            try await _drain(into: buffer, using: B.self, with: context)
+    ) async throws(B.Failure) where B.BodyFailure == Failure {
+        precondition(
+            buffer.count == shape.size,
+            "drain(into:using:with:) requires buffer count (\(buffer.count)) " +
+                "to equal source element count (\(shape.size))"
+        )
+        let buffer = UncheckedSendable(buffer)
+        try await B.parallelFor(shape, with: context) { ix throws(Failure) in
+            buffer.value[shape.linearize(ix)] = try produce(at: ix)
         }
     }
 
-    /// Assigns every element from a source that cannot fail using a potentially
-    /// failing backend.
+    /// Synchronous execution using the selected backend.
     ///
-    /// Specialisation of ``drain(into:using:with:)-220jb``.
+    /// Shares the storage and failure contract of ``drain(into:using:with:)-4z281``.
     @inlinable
-    public func drain<B: Backend>(
+    public func drain<B: SynchronousBackend>(
         into buffer: UnsafeMutableBufferPointer<Element>,
-        using _: B.Type,
+        using _: B,
         with context: B.Context = B.defaultContext
-    ) async throws(B.Failure) where Failure == Never {
-        try await _rethrowBackend { () async throws(ExecutionError<Never, B.Failure>) in
-            try await _drain(into: buffer, using: B.self, with: context)
-        }
-    }
-
-    /// Assigns every element when neither the source nor backend can fail.
-    ///
-    /// Specialisation of ``drain(into:using:with:)-220jb``.
-    @inlinable
-    public func drain<B: Backend>(
-        into buffer: UnsafeMutableBufferPointer<Element>,
-        using _: B.Type,
-        with context: B.Context = B.defaultContext
-    ) async where Failure == Never, B.Failure == Never {
-        await _rethrowNever { () async throws(ExecutionError<Never, Never>) in
-            try await _drain(into: buffer, using: B.self, with: context)
+    ) throws(B.Failure) where B.BodyFailure == Failure {
+        precondition(
+            buffer.count == shape.size,
+            "drain(into:using:with:) requires buffer count (\(buffer.count)) " +
+                "to equal source element count (\(shape.size))"
+        )
+        let buffer = UncheckedSendable(buffer)
+        try B.parallelFor(shape, with: context) { ix throws(Failure) in
+            buffer.value[shape.linearize(ix)] = try produce(at: ix)
         }
     }
 
@@ -235,59 +184,46 @@ public struct Pull<let Rank: Int, Failure: Error, Element>: Sendable {
     /// Storage containing `BitwiseCopyable` elements may be discarded without
     /// element destruction.
     ///
-    /// A producer failure is returned as ``ExecutionError/body(_:)`` and a
-    /// backend failure as ``ExecutionError/backend(_:)``. Constrained overloads
-    /// remove an impossible side of this sum when either failure type is
-    /// `Never`. Omit `context` to use ``Backend/defaultContext`` or pass an
+    /// Producer errors are body failures. The backend's error policy reports
+    /// direct errors or an ``ExecutionError`` preserving their origin.
+    /// Omit `context` to use ``AsynchronousBackend/defaultContext`` or pass an
     /// explicit context to select runtime backend state.
     @inlinable
     public func drain<B: Backend>(
         initializing buffer: UnsafeMutableBufferPointer<Element>,
-        using _: B.Type,
+        using _: B,
         with context: B.Context = B.defaultContext
-    ) async throws(ExecutionError<Failure, B.Failure>) {
-        try await _drain(initializing: buffer, using: B.self, with: context)
-    }
-
-    /// Initializes every element using a backend that cannot fail independently.
-    ///
-    /// Specialisation of ``drain(initializing:using:with:)-96abz``.
-    @inlinable
-    public func drain<B: Backend>(
-        initializing buffer: UnsafeMutableBufferPointer<Element>,
-        using _: B.Type,
-        with context: B.Context = B.defaultContext
-    ) async throws(Failure) where B.Failure == Never {
-        try await _rethrowBody { () async throws(ExecutionError<Failure, Never>) in
-            try await _drain(initializing: buffer, using: B.self, with: context)
+    ) async throws(B.Failure) where B.BodyFailure == Failure {
+        precondition(
+            buffer.count == shape.size,
+            "drain(initializing:using:with:) requires buffer count (\(buffer.count)) " +
+                "to equal source element count (\(shape.size))"
+        )
+        let buffer = UncheckedSendable(buffer)
+        try await B.parallelFor(shape, with: context) { ix throws(Failure) in
+            let value = try produce(at: ix)
+            buffer.value.initializeElement(at: shape.linearize(ix), to: value)
         }
     }
 
-    /// Initializes every element from a source that cannot fail.
+    /// Synchronous execution using the selected backend.
     ///
-    /// Specialisation of ``drain(initializing:using:with:)-96abz``.
+    /// Shares the storage and failure contract of ``drain(initializing:using:with:)-38f9x``.
     @inlinable
-    public func drain<B: Backend>(
+    public func drain<B: SynchronousBackend>(
         initializing buffer: UnsafeMutableBufferPointer<Element>,
-        using _: B.Type,
+        using _: B,
         with context: B.Context = B.defaultContext
-    ) async throws(B.Failure) where Failure == Never {
-        try await _rethrowBackend { () async throws(ExecutionError<Never, B.Failure>) in
-            try await _drain(initializing: buffer, using: B.self, with: context)
-        }
-    }
-
-    /// Initializes every element when neither the source nor backend can fail.
-    ///
-    /// Specialisation of ``drain(initializing:using:with:)-96abz``.
-    @inlinable
-    public func drain<B: Backend>(
-        initializing buffer: UnsafeMutableBufferPointer<Element>,
-        using _: B.Type,
-        with context: B.Context = B.defaultContext
-    ) async where Failure == Never, B.Failure == Never {
-        await _rethrowNever { () async throws(ExecutionError<Never, Never>) in
-            try await _drain(initializing: buffer, using: B.self, with: context)
+    ) throws(B.Failure) where B.BodyFailure == Failure {
+        precondition(
+            buffer.count == shape.size,
+            "drain(initializing:using:with:) requires buffer count (\(buffer.count)) " +
+                "to equal source element count (\(shape.size))"
+        )
+        let buffer = UncheckedSendable(buffer)
+        try B.parallelFor(shape, with: context) { ix throws(Failure) in
+            let value = try produce(at: ix)
+            buffer.value.initializeElement(at: shape.linearize(ix), to: value)
         }
     }
 }

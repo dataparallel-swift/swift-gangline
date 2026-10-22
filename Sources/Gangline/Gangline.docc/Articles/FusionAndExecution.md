@@ -70,27 +70,61 @@ throws. Completion is a barrier for all body invocations that did start.
 Task cancellation is cooperative and backend-specific. A cancellation-aware
 backend may skip work that has not begun and reports cancellation through its
 backend failure channel, but it must still wait for all started or submitted
-work to reach the completion barrier. Backends with `Failure == Never` ignore
+work to reach the completion barrier. Backends with `BackendFailure == Never` ignore
 task cancellation. GPU backends may have to wait for an already submitted
 command because cancellation does not imply device preemption.
 
 ### Typed Failure Channels
 
-A source and sink share one typed pipeline `Failure`. The backend has a separate
-associated `Failure` for errors in resource allocation, launch, scheduling, or
-synchronization.
+A source and sink share one typed pipeline `Failure`. The backend accepts that
+type as `BodyFailure` and has a separate `BackendFailure` for errors in resource
+allocation, launch, scheduling, or synchronization. Its `Failure` alias is the
+error actually thrown by execution, as chosen by its error policy.
 
-`ExecutionError` preserves the origin:
+The selected backend error policy preserves the origin. `CombinedErrors` uses
+`ExecutionError`:
 
 - `.body(error)` contains exactly an error thrown by one body invocation.
 - `.backend(error)` contains an error or execution outcome from execution
   machinery outside the body, including cancellation observed by the backend.
 
 If both occur, the backend may select either but must preserve its
-classification. Terminal overloads remove impossible alternatives. Both `Seq`
-and `Par` have `Backend.Failure == Never`, so a terminal using either backend
+classification. Contextual selectors choose a policy before execution. Both `Seq`
+and `Par` have `Backend.BackendFailure == Never`, so a terminal using either backend
 throws only the pipeline error; if the pipeline also cannot fail, it is
 nonthrowing.
+
+`BackendErrors` exposes only a backend error for a nonthrowing pipeline on a
+fallible executor. Generic selection over an unconstrained body error remains
+general even when a caller later instantiates it with `Never`; optimizer
+specialization does not change that function's declared thrown type.
+
+### Synchronous And Asynchronous Calls
+
+Prefer `using: .sequential()` for synchronous execution and `using: .parallel()`
+for asynchronous multicore execution. These are statically typed selection
+tokens, not runtime dispatch. Each terminal has one synchronous and one
+asynchronous form; the selected error policy makes each throwing or nonthrowing.
+
+@Snippet(path: "BackendSelection", slice: "example")
+
+`SynchronousBackend` refines `AsynchronousBackend` (also spelled `Backend`) and
+provides a default async bridge. Synchronous means completion without suspension,
+not necessarily serial execution. The bridge invokes synchronous work inline
+within the async call, subject to Swift's normal executor rules; it does not
+create tasks to offload blocking work. Both interfaces preserve the full completion
+barrier and the same storage-lifetime requirements.
+
+Prefer the contextual spelling even inside async functions. Explicit tokens
+such as `Seq<Never>()` are also supported, but overloaded terminal selection in
+async scopes differs across Swift versions: 6.2/6.3 may choose sync where 6.4
+chooses async. Contextual `.sequential()` consistently selects the synchronous
+capability on the tested compilers.
+
+A helper generic only over `AsynchronousBackend` sees the async interface. It
+can accept an explicit `Seq<Failure>()` token through the inherited bridge; to
+offer `.sequential()` contextual lookup, expose a `SynchronousBackend` entry
+point as terminals do. This is capability lookup, not runtime error inspection.
 
 Use `setFailureType(to:)` before adding the first typed failure to a
 nonthrowing pipeline. Use `mapError(_:)` to normalize existing failures before

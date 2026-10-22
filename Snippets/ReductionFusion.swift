@@ -18,7 +18,7 @@ import Testing
 
 // snippet.example
 
-func reductionFusion() async -> [Double] {
+func reductionFusion() -> [Double] {
     let source = Pull(from: [2, 4, 6, 8])
     let scratchCount = treeReductionScratchCount(source.shape.size)
     let workspace = UnsafeMutableBufferPointer<Int>.allocate(capacity: scratchCount)
@@ -41,13 +41,13 @@ func reductionFusion() async -> [Double] {
     let meanSink = firstSlot.contramap { (sum: Int) in
         Double(sum) / Double(source.shape.size)
     }
-    await source.reduceTree(0, +, into: meanSink, scratch: scratch, using: Seq.self)
+    source.reduceTree(0, +, into: meanSink, scratch: scratch, using: .sequential())
 
     let lastSlot = scatter(into: destination.reversed(), shape: Shape<0>([])) { _ in [0] }
-    await source.reduceTree(
+    source.reduceTree(
         0, +,
         into: lastSlot.contramap { (sum: Int) in Double(sum) },
-        scratch: scratch, using: Seq.self
+        scratch: scratch, using: .sequential()
     )
     return Array(result)
 }
@@ -55,6 +55,6 @@ func reductionFusion() async -> [Double] {
 // snippet.end
 
 @Test
-func reductionFusionExample() async {
-    #expect(await reductionFusion() == [5, -1, 20])
+func reductionFusionExample() {
+    #expect(reductionFusion() == [5, -1, 20])
 }

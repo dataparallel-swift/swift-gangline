@@ -50,7 +50,7 @@ let scratch = MutableStorageView(
 )
 /// Route the scalar commit into existing storage without aliasing the source.
 let output = scatter(into: view.sink, shape: Shape<0>([])) { _ in [0, 0] }
-await source.reduceTree(0, +, into: output, scratch: scratch, using: Seq.self)
+source.reduceTree(0, +, into: output, scratch: scratch, using: .sequential())
 precondition(storage[0] == 252)
-await source.reduceTree(10, +, into: output, scratch: scratch, using: Seq.self)
+source.reduceTree(10, +, into: output, scratch: scratch, using: .sequential())
 precondition(storage[0] == 262)

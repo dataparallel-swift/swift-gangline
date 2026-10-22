@@ -36,7 +36,7 @@ private enum UnifiedFailure: Error, Equatable, Sendable {
 
 @Suite("Element-wise typed failures")
 struct ElementwiseFailureTests {
-    @Test func pullMapErrorTransformsTypedFailure() async {
+    @Test func pullMapErrorTransformsTypedFailure() {
         let source = Pull<1, SourceMappingFailure, Int>(shape: Shape([3])) {
             (index: Index<1>) throws(SourceMappingFailure) -> Int in
             if index[0] == 1 {
@@ -46,12 +46,12 @@ struct ElementwiseFailureTests {
         }
         let mapped = source.mapError { UnifiedFailure.source($0) }
 
-        await #expect(throws: UnifiedFailure.source(.stopped(1))) {
-            let _: [Int] = try await Array(mapped, using: Seq.self)
+        #expect(throws: UnifiedFailure.source(.stopped(1))) {
+            let _: [Int] = try Array(mapped, using: .sequential())
         }
     }
 
-    @Test func pushMapErrorTransformsTypedFailure() async {
+    @Test func pushMapErrorTransformsTypedFailure() {
         let source = Pull<1, UnifiedFailure, Int>(shape: Shape([3])) { $0[0] }
         let sink = Push<1, SinkMappingFailure, Int>(shape: Shape([3])) {
             (index: Index<1>, value: Int) throws(SinkMappingFailure) in
@@ -61,12 +61,12 @@ struct ElementwiseFailureTests {
         }
         let mapped = sink.mapError { UnifiedFailure.sink($0) }
 
-        await #expect(throws: UnifiedFailure.sink(.refused(2))) {
-            try await mapped.drain(from: source, using: Seq.self)
+        #expect(throws: UnifiedFailure.sink(.refused(2))) {
+            try mapped.drain(from: source, using: .sequential())
         }
     }
 
-    @Test func setFailureTypeEnablesThrowingMap() async {
+    @Test func setFailureTypeEnablesThrowingMap() {
         let source: Pull<1, ElementwiseFailure, Int> = Pull(from: [1, 2, 3])
             .setFailureType(to: ElementwiseFailure.self)
         let mapped: Pull<1, ElementwiseFailure, Int> = source.map {
@@ -77,12 +77,12 @@ struct ElementwiseFailureTests {
             return value * 10
         }
 
-        await #expect(throws: ElementwiseFailure.rejected(2)) {
-            let _: [Int] = try await Array(mapped, using: Seq.self)
+        #expect(throws: ElementwiseFailure.rejected(2)) {
+            let _: [Int] = try Array(mapped, using: .sequential())
         }
     }
 
-    @Test func setFailureTypeEnablesThrowingContramap() async {
+    @Test func setFailureTypeEnablesThrowingContramap() {
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 3)
         buffer.initialize(repeating: 0)
         defer {
@@ -101,14 +101,14 @@ struct ElementwiseFailureTests {
         let source: Pull<1, ElementwiseFailure, Int> = Pull(from: [1, 2, 3])
             .setFailureType(to: ElementwiseFailure.self)
 
-        await #expect(throws: ElementwiseFailure.rejected(2)) {
-            try await sink.drain(from: source, using: Seq.self)
+        #expect(throws: ElementwiseFailure.rejected(2)) {
+            try sink.drain(from: source, using: .sequential())
         }
 
         #expect(Array(buffer) == [10, 0, 0])
     }
 
-    @Test func zipThenMapEvaluatesLeftToRight() async throws {
+    @Test func zipThenMapEvaluatesLeftToRight() throws {
         let events = Mutex<[String]>([])
         let a = Pull<1, ElementwiseFailure, Int>(shape: Shape([1])) { _ in
             events.withLock { $0.append("a") }
@@ -124,7 +124,7 @@ struct ElementwiseFailureTests {
             return pair.0 + pair.1
         }
 
-        #expect(try await Array(zipped, using: Seq.self) == [3])
+        #expect(try Array(zipped, using: .sequential()) == [3])
         #expect(events.withLock { $0 } == ["a", "b", "merge"])
     }
 

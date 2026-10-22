@@ -18,17 +18,17 @@ import Testing
 
 @Suite("Reverse")
 struct ReverseTests {
-    @Test func pullReversesOneSelectedAxis() async {
+    @Test func pullReversesOneSelectedAxis() {
         let source = Pull(shape: Shape<2>([2, 3])) {
             $0[0] * 10 + $0[1]
         }
         let result = source.reversed(along: 1)
 
         #expect(result.shape == source.shape)
-        #expect(await Array(result, using: Seq.self) == [2, 1, 0, 12, 11, 10])
+        #expect(Array(result, using: .sequential()) == [2, 1, 0, 12, 11, 10])
     }
 
-    @Test func pushReversesOneSelectedAxis() async {
+    @Test func pushReversesOneSelectedAxis() {
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 6)
         buffer.initialize(repeating: 0)
         defer {
@@ -37,14 +37,14 @@ struct ReverseTests {
         }
 
         let sink = Push(shape: Shape<2>([2, 3]), into: buffer).reversed(along: 0)
-        await sink.drain(from: Pull(from: [1, 2, 3, 4, 5, 6]).reshape(to: sink.shape), using: Seq.self)
+        sink.drain(from: Pull(from: [1, 2, 3, 4, 5, 6]).reshape(to: sink.shape), using: .sequential())
 
         #expect(Array(buffer) == [4, 5, 6, 1, 2, 3])
     }
 
-    @Test func rankOneConveniencesReversePullAndPush() async {
+    @Test func rankOneConveniencesReversePullAndPush() {
         let source = Pull(from: [1, 2, 3])
-        #expect(await Array(source.reversed(), using: Seq.self) == [3, 2, 1])
+        #expect(Array(source.reversed(), using: .sequential()) == [3, 2, 1])
 
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 3)
         buffer.initialize(repeating: 0)
@@ -52,8 +52,8 @@ struct ReverseTests {
             buffer.deinitialize()
             buffer.deallocate()
         }
-        await Push(into: buffer).reversed()
-            .drain(from: source, using: Seq.self)
+        Push(into: buffer).reversed()
+            .drain(from: source, using: .sequential())
         #expect(Array(buffer) == [3, 2, 1])
     }
 

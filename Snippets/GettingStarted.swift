@@ -18,18 +18,18 @@ import Testing
 
 // snippet.example
 
-func gettingStarted() async -> [Int] {
+func gettingStarted() -> [Int] {
     let grid = Pull(shape: Shape<2>([2, 3])) { index in
         index[0] * 10 + index[1]
     }
 
     // Produces [0, 1, 2, 10, 11, 12].
-    return await Array(grid, using: Seq.self)
+    return Array(grid, using: .sequential())
 }
 
 // snippet.end
 
 @Test
-func gettingStartedExample() async {
-    #expect(await gettingStarted() == [0, 1, 2, 10, 11, 12])
+func gettingStartedExample() {
+    #expect(gettingStarted() == [0, 1, 2, 10, 11, 12])
 }

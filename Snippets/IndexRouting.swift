@@ -18,7 +18,7 @@ import Testing
 
 // snippet.example
 
-func indexRouting() async -> (
+func indexRouting() -> (
     center: [Int],
     columns: [Int],
     reversedRows: [Int],
@@ -33,19 +33,19 @@ func indexRouting() async -> (
     let reversedRows = matrix.reversed(along: 0)
     let stacked = concat(center, center, along: 0)
 
-    return await (
-        Array(center, using: Seq.self),
-        Array(columns, using: Seq.self),
-        Array(reversedRows, using: Seq.self),
-        Array(stacked, using: Seq.self)
+    return (
+        Array(center, using: .sequential()),
+        Array(columns, using: .sequential()),
+        Array(reversedRows, using: .sequential()),
+        Array(stacked, using: .sequential())
     )
 }
 
 // snippet.end
 
 @Test
-func indexRoutingExample() async {
-    let values = await indexRouting()
+func indexRoutingExample() {
+    let values = indexRouting()
     #expect(values.center == [11, 12, 21, 22])
     #expect(values.columns == [0, 10, 20, 1, 11, 21, 2, 12, 22, 3, 13, 23])
     #expect(values.reversedRows == [20, 21, 22, 23, 10, 11, 12, 13, 0, 1, 2, 3])

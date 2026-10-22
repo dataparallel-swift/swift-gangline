@@ -19,7 +19,7 @@ import Testing
 
 @Suite("Element-wise Pull combinators")
 struct ElementwisePullTests {
-    @Test func mapPreservesShapeAndTransformsElementType() async {
+    @Test func mapPreservesShapeAndTransformsElementType() {
         let source = Pull(shape: Shape<2>([2, 2])) { ix in
             ix[0] * 10 + ix[1]
         }
@@ -27,10 +27,10 @@ struct ElementwisePullTests {
         let mapped: Pull<2, Never, String> = source.map { "v\($0)" }
 
         #expect(mapped.shape == source.shape)
-        #expect(await Array(mapped, using: Seq.self) == ["v0", "v1", "v10", "v11"])
+        #expect(Array(mapped, using: .sequential()) == ["v0", "v1", "v10", "v11"])
     }
 
-    @Test func mapIsLazy() async {
+    @Test func mapIsLazy() {
         let evaluations = Mutex(0)
         let source = Pull(shape: Shape<1>([3])) { ix in
             evaluations.withLock { $0 += 1 }
@@ -40,11 +40,11 @@ struct ElementwisePullTests {
         let mapped = source.map { $0 * 2 }
         #expect(evaluations.withLock { $0 } == 0)
 
-        #expect(await Array(mapped, using: Seq.self) == [0, 2, 4])
+        #expect(Array(mapped, using: .sequential()) == [0, 2, 4])
         #expect(evaluations.withLock { $0 } == 3)
     }
 
-    @Test func zipThenMapCombinesTwoAndThreeSources() async {
+    @Test func zipThenMapCombinesTwoAndThreeSources() {
         let shape = Shape<2>([2, 2])
         let a = Pull(shape: shape) { $0[0] * 10 + $0[1] }
         let b = Pull(shape: shape) { _ in 100 }
@@ -55,11 +55,11 @@ struct ElementwisePullTests {
 
         #expect(two.shape == shape)
         #expect(three.shape == shape)
-        #expect(await Array(two, using: Seq.self) == [100, 101, 110, 111])
-        #expect(await Array(three, using: Seq.self) == [1100, 1101, 1110, 1111])
+        #expect(Array(two, using: .sequential()) == [100, 101, 110, 111])
+        #expect(Array(three, using: .sequential()) == [1100, 1101, 1110, 1111])
     }
 
-    @Test func zipAndExplicitProjectionsProvideLazyTupleViews() async {
+    @Test func zipAndExplicitProjectionsProvideLazyTupleViews() {
         let evaluations = Mutex(0)
         let pairs = Pull(shape: Shape<1>([3])) { ix in
             evaluations.withLock { $0 += 1 }
@@ -68,24 +68,24 @@ struct ElementwisePullTests {
         let first = pairs.map { $0.0 }
         let second = pairs.map { $0.1 }
 
-        #expect(await Array(first, using: Seq.self) == [0, 1, 2])
-        #expect(await Array(second, using: Seq.self) == [0, 10, 20])
+        #expect(Array(first, using: .sequential()) == [0, 1, 2])
+        #expect(Array(second, using: .sequential()) == [0, 10, 20])
         #expect(evaluations.withLock { $0 } == 6)
 
         let paired: Pull<1, Never, (Int, Int)> = zip(first, second)
         let sums = paired.map { $0.0 + $0.1 }
-        #expect(await Array(sums, using: Seq.self) == [0, 11, 22])
+        #expect(Array(sums, using: .sequential()) == [0, 11, 22])
     }
 
-    @Test func combinatorsHandleScalarAndEmptyShapes() async {
+    @Test func combinatorsHandleScalarAndEmptyShapes() {
         let scalar = Pull(shape: Shape<0>([])) { _ in 21 }.map { $0 * 2 }
         let empty = zip(
             Pull(shape: Shape<1>([0])) { _ in 1 },
             Pull(shape: Shape<1>([0])) { _ in 2 }
         ).map { $0 + $1 }
 
-        #expect(await Array(scalar, using: Seq.self) == [42])
-        #expect(await Array(empty, using: Seq.self).isEmpty)
+        #expect(Array(scalar, using: .sequential()) == [42])
+        #expect(Array(empty, using: .sequential()).isEmpty)
     }
 
     @Test func zipRequiresExactShapeEquality() async {

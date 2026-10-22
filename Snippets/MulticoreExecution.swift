@@ -21,8 +21,8 @@ import Testing
     let source = Pull(from: [1, 2, 3]).map { $0 * 10 }
     let values = await Array(
         source,
-        using: Par.self,
-        with: Par.Context(maximumTaskCount: 2)
+        using: .parallel(),
+        with: MulticoreContext(maximumTaskCount: 2)
     )
     // snippet.end
 

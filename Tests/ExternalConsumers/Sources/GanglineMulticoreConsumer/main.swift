@@ -18,8 +18,8 @@ import GanglineMulticore
 let source = Pull(from: [1, 2, 3]).map { $0 * 10 }
 let values = await Array(
     source,
-    using: Par.self,
-    with: Par.Context(maximumTaskCount: 2)
+    using: .parallel(),
+    with: MulticoreContext(maximumTaskCount: 2)
 )
 
 precondition(values == [10, 20, 30])

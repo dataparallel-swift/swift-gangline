@@ -27,26 +27,26 @@ private enum ReferenceBodyFailure: Error, Equatable, Sendable {
 
 @Suite("Reference test backends")
 struct ReferenceBackendTests {
-    @Test func taskGroupHandlesScalarAndEmptyShapes() async throws {
+    @Test func taskGroupHandlesScalarAndEmptyShapes() async {
         let visits = Atomic(0)
 
-        try await ReferenceTaskGroupBackend.parallelFor(Shape<0>([])) { _ in
+        await ReferenceTaskGroupBackend<Never>.parallelFor(Shape<0>([])) { _ in
             visits.wrappingAdd(1, ordering: .relaxed)
         }
-        try await ReferenceTaskGroupBackend.parallelFor(Shape<2>([4, 0])) { _ in
+        await ReferenceTaskGroupBackend<Never>.parallelFor(Shape<2>([4, 0])) { _ in
             visits.wrappingAdd(1, ordering: .relaxed)
         }
 
         #expect(visits.load(ordering: .relaxed) == 1)
     }
 
-    @Test func taskGroupExecutesBodiesInIndependentChildTasks() async throws {
+    @Test func taskGroupExecutesBodiesInIndependentChildTasks() async {
         let cancelledVisits = Atomic(0)
         let visits = Atomic(0)
         // Each index has its own task; cancelling one must not cancel its
         // siblings or parent. No simultaneous execution is required.
-        let parentWasCancelled = try await Task.detached {
-            try await ReferenceTaskGroupBackend.parallelFor(Shape<1>([64])) { index in
+        let parentWasCancelled = await Task.detached {
+            await ReferenceTaskGroupBackend<Never>.parallelFor(Shape<1>([64])) { index in
                 if index[0] == 0 {
                     withUnsafeCurrentTask { $0?.cancel() }
                 }
@@ -65,9 +65,9 @@ struct ReferenceBackendTests {
 
     @Test func taskGroupClassifiesTypedBodyFailures() async {
         await #expect(
-            throws: ExecutionError<ReferenceBodyFailure, Never>.body(.stopped(7))
+            throws: ReferenceBodyFailure.stopped(7)
         ) {
-            try await ReferenceTaskGroupBackend.parallelFor(Shape<1>([32])) {
+            try await ReferenceTaskGroupBackend<ReferenceBodyFailure>.parallelFor(Shape<1>([32])) {
                 (index: Index<1>) throws(ReferenceBodyFailure) in
                 if index[0] == 7 {
                     throw .stopped(index[0])
@@ -98,8 +98,8 @@ struct ReferenceBackendTests {
             initialized.deallocate()
         }
 
-        await source.drain(into: assigned, using: ReferenceTaskGroupBackend.self)
-        await source.drain(initializing: initialized, using: ReferenceTaskGroupBackend.self)
+        await source.drain(into: assigned, using: ReferenceTaskGroupBackend())
+        await source.drain(initializing: initialized, using: ReferenceTaskGroupBackend())
         initializedElements = true
 
         let expected = Array(0 ..< shape.size)
@@ -131,8 +131,8 @@ struct ReferenceBackendTests {
 
         let assigningSink = Push(shape: shape, into: assigned)
         let initializingSink = Push(shape: shape, initializing: initialized)
-        await assigningSink.drain(from: source, using: ReferenceTaskGroupBackend.self)
-        await initializingSink.drain(from: source, using: ReferenceTaskGroupBackend.self)
+        await assigningSink.drain(from: source, using: ReferenceTaskGroupBackend())
+        await initializingSink.drain(from: source, using: ReferenceTaskGroupBackend())
         initializedElements = true
 
         let expected = Array(0 ..< shape.size)

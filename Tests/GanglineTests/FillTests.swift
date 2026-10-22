@@ -22,22 +22,22 @@ private enum RepeatingFailure: Error, Sendable {
 
 @Suite("Fill")
 struct FillTests {
-    @Test func repeatingInitializerInfersNeverAndFillsEveryIndex() async {
+    @Test func repeatingInitializerInfersNeverAndFillsEveryIndex() {
         func acceptsNever(_ source: Pull<2, Never, Int>) -> Pull<2, Never, Int> {
             source
         }
 
         let source = Pull(shape: Shape<2>([2, 3]), repeating: 7)
 
-        #expect(await Array(acceptsNever(source), using: Seq.self) == [7, 7, 7, 7, 7, 7])
+        #expect(Array(acceptsNever(source), using: .sequential()) == [7, 7, 7, 7, 7, 7])
     }
 
-    @Test func repeatingInitializerSupportsScalarAndEmptyShapes() async {
+    @Test func repeatingInitializerSupportsScalarAndEmptyShapes() {
         let scalar = Pull(shape: Shape<0>([]), repeating: "value")
         let empty = Pull(shape: Shape<2>([2, 0]), repeating: "value")
 
-        #expect(await Array(scalar, using: Seq.self) == ["value"])
-        #expect(await Array(empty, using: Seq.self).isEmpty)
+        #expect(Array(scalar, using: .sequential()) == ["value"])
+        #expect(Array(empty, using: .sequential()).isEmpty)
     }
 
     @Test func repeatingInitializerPreservesExplicitFailureType() throws {
@@ -47,13 +47,13 @@ struct FillTests {
         #expect(try source.produce(at: [1]) == 42)
     }
 
-    @Test func freeFillBuildsNonthrowingSource() async {
+    @Test func freeFillBuildsNonthrowingSource() {
         func acceptsNever(_ source: Pull<2, Never, String>) -> Pull<2, Never, String> {
             source
         }
 
         let source = fill(shape: Shape<2>([2, 2]), repeating: "value")
 
-        #expect(await Array(acceptsNever(source), using: Seq.self) == ["value", "value", "value", "value"])
+        #expect(Array(acceptsNever(source), using: .sequential()) == ["value", "value", "value", "value"])
     }
 }

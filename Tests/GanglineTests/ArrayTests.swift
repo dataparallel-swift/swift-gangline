@@ -26,30 +26,44 @@ private enum ArrayBackendFailure: Error, Equatable, Sendable {
     case unavailable
 }
 
-private enum ArrayFailingBackend: Backend {
-    typealias Failure = ArrayBackendFailure
+private struct ArrayFailingContext: Sendable {
+    let shouldFail: Bool
+}
 
-    struct Context: Sendable {
-        let shouldFail: Bool
+private struct ArrayFailingBackend<P: ExecutionErrorPolicy>: Backend where P.BackendFailure == ArrayBackendFailure {
+    typealias Errors = P
+
+    typealias Context = ArrayFailingContext
+
+    static var defaultContext: Context {
+        Context(shouldFail: true)
     }
 
-    static let defaultContext = Context(shouldFail: true)
-
-    static func parallelFor<let Rank: Int, BodyFailure: Error>(
+    static func parallelFor<let Rank: Int>(
         _ shape: Shape<Rank>,
         with context: borrowing Context,
         _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
-    ) async throws(ExecutionError<BodyFailure, ArrayBackendFailure>) {
+    ) async throws(P.Failure) {
         if context.shouldFail {
-            throw .backend(.unavailable)
+            throw P.backend(.unavailable)
         }
         for linear in 0 ..< shape.size {
             do {
                 try body(shape.delinearize(linear))
             } catch {
-                throw .body(error)
+                throw P.body(error)
             }
         }
+    }
+}
+
+private extension AsynchronousBackend {
+    static func failing<E: Error>() -> ArrayFailingBackend<CombinedErrors<E, ArrayBackendFailure>> where Self == ArrayFailingBackend<CombinedErrors<E, ArrayBackendFailure>> {
+        ArrayFailingBackend()
+    }
+
+    static func failing() -> ArrayFailingBackend<BackendErrors<ArrayBackendFailure>> where Self == ArrayFailingBackend<BackendErrors<ArrayBackendFailure>> {
+        ArrayFailingBackend()
     }
 }
 
@@ -84,30 +98,30 @@ private func runArrayBodiesConcurrently<let Rank: Int, BodyFailure: Error>(
     }
 }
 
-private enum ArrayPartiallyFailingBackend: Backend {
-    typealias Failure = ArrayBackendFailure
+private struct ArrayPartiallyFailingBackend<P: ExecutionErrorPolicy>: Backend where P.BackendFailure == ArrayBackendFailure {
+    typealias Errors = P
 
-    static func parallelFor<let Rank: Int, BodyFailure: Error>(
+    static func parallelFor<let Rank: Int>(
         _ shape: Shape<Rank>,
         with _: borrowing Void,
         _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
-    ) async throws(ExecutionError<BodyFailure, ArrayBackendFailure>) {
+    ) async throws(P.Failure) {
         let completedCount = min(shape.size, max(1, shape.size / 2))
         if let bodyFailure = await runArrayBodiesConcurrently(shape, count: completedCount, body) {
-            throw .body(bodyFailure)
+            throw P.body(bodyFailure)
         }
-        throw .backend(.unavailable)
+        throw P.backend(.unavailable)
     }
 }
 
-private enum ArrayUnexpectedBackend: Backend {
-    typealias Failure = Never
+private struct ArrayUnexpectedBackend<E: Error>: Backend {
+    typealias Errors = BodyErrors<E>
 
-    static func parallelFor<let Rank: Int, BodyFailure: Error>(
+    static func parallelFor<let Rank: Int>(
         _: Shape<Rank>,
         with _: borrowing Void,
         _: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
-    ) async throws(ExecutionError<BodyFailure, Never>) {
+    ) async throws(E) {
         preconditionFailure("empty Array materialization must not launch the backend")
     }
 }
@@ -140,12 +154,12 @@ private final class TrackedElement: @unchecked Sendable {
 
 @Suite("Array materialization")
 struct ArrayTests {
-    @Test func initFromPullMaterializesInRowMajorOrder() async {
+    @Test func initFromPullMaterializesInRowMajorOrder() {
         let pull = Pull(shape: Shape<2>([2, 3])) { ix in
             ix[0] * 10 + ix[1]
         }
 
-        let values = await Array(pull, using: Seq.self)
+        let values = Array(pull, using: .sequential())
         #expect(values == [0, 1, 2, 10, 11, 12])
     }
 
@@ -154,8 +168,8 @@ struct ArrayTests {
 
         let values = try await Array(
             source,
-            using: ArrayFailingBackend.self,
-            with: ArrayFailingBackend.Context(shouldFail: false)
+            using: .failing(),
+            with: ArrayFailingContext(shouldFail: false)
         )
 
         #expect(values == [1, 2, 3])
@@ -169,8 +183,8 @@ struct ArrayTests {
 
         var values: [TrackedElement]? = try await Array(
             source,
-            using: ArrayFailingBackend.self,
-            with: ArrayFailingBackend.Context(shouldFail: false)
+            using: .failing(),
+            with: ArrayFailingContext(shouldFail: false)
         )
 
         #expect(values?.map(\.value) == [0, 1])
@@ -182,10 +196,10 @@ struct ArrayTests {
         #expect(lifetime.destructions.load(ordering: .relaxed) == 2)
     }
 
-    @Test func initMaterializesCustomBitwiseCopyableElements() async {
+    @Test func initMaterializesCustomBitwiseCopyableElements() {
         let source = Pull(shape: Shape([3])) { BitwiseValue(value: $0[0] * 10) }
 
-        let values = await Array(source, using: Seq.self)
+        let values = Array(source, using: .sequential())
 
         #expect(values == [BitwiseValue(value: 0), BitwiseValue(value: 10), BitwiseValue(value: 20)])
     }
@@ -197,8 +211,8 @@ struct ArrayTests {
             TrackedElement(index[0], lifetime: lifetime)
         }
 
-        let bitwiseValues = await Array(bitwise, using: ArrayUnexpectedBackend.self)
-        let nontrivialValues = await Array(nontrivial, using: ArrayUnexpectedBackend.self)
+        let bitwiseValues = await Array(bitwise, using: ArrayUnexpectedBackend())
+        let nontrivialValues = await Array(nontrivial, using: ArrayUnexpectedBackend())
 
         #expect(bitwiseValues.isEmpty)
         #expect(nontrivialValues.isEmpty)
@@ -206,7 +220,7 @@ struct ArrayTests {
         #expect(lifetime.destructions.load(ordering: .relaxed) == 0)
     }
 
-    @Test func initFromPullPropagatesTypedSourceFailure() async {
+    @Test func initFromPullPropagatesTypedSourceFailure() {
         let source = Pull<1, SourceFailure, Int>(shape: Shape([3])) { (ix: Index<1>) throws(SourceFailure) -> Int in
             if ix[0] == 1 {
                 throw SourceFailure.stopped(ix[0])
@@ -214,8 +228,8 @@ struct ArrayTests {
             return ix[0]
         }
 
-        await #expect(throws: SourceFailure.stopped(1)) {
-            let _: [Int] = try await Array(source, using: Seq.self)
+        #expect(throws: SourceFailure.stopped(1)) {
+            let _: [Int] = try Array(source, using: .sequential())
         }
     }
 
@@ -223,7 +237,7 @@ struct ArrayTests {
         let source = Pull(shape: Shape([1])) { _ in 42 }
 
         await #expect(throws: ArrayBackendFailure.unavailable) {
-            let _: [Int] = try await Array(source, using: ArrayFailingBackend.self)
+            let _: [Int] = try await Array(source, using: .failing())
         }
     }
 
@@ -231,17 +245,17 @@ struct ArrayTests {
         let source = Pull<1, SourceFailure, Int>(shape: Shape([1])) { _ in 42 }
 
         await #expect(throws: ExecutionError<SourceFailure, ArrayBackendFailure>.backend(.unavailable)) {
-            let _: [Int] = try await Array(source, using: ArrayFailingBackend.self)
+            let _: [Int] = try await Array(source, using: .failing())
         }
     }
 
-    @Test func initMovesNontrivialElementsIntoArrayStorage() async {
+    @Test func initMovesNontrivialElementsIntoArrayStorage() {
         let lifetime = LifetimeState()
         let source = Pull(shape: Shape<1>([3])) { index in
             TrackedElement(index[0], lifetime: lifetime)
         }
 
-        var values: [TrackedElement]? = await Array(source, using: Seq.self)
+        var values: [TrackedElement]? = Array(source, using: .sequential())
 
         #expect(values?.map(\.value) == [0, 1, 2])
         withExtendedLifetime(values) {
@@ -252,7 +266,7 @@ struct ArrayTests {
         #expect(lifetime.destructions.load(ordering: .relaxed) == 3)
     }
 
-    @Test func initDestroysInitializedElementsAfterFailure() async {
+    @Test func initDestroysInitializedElementsAfterFailure() {
         let lifetime = LifetimeState()
         let source = Pull<1, SourceFailure, TrackedElement>(shape: Shape([4])) {
             (index: Index<1>) throws(SourceFailure) -> TrackedElement in
@@ -262,8 +276,8 @@ struct ArrayTests {
             return TrackedElement(index[0], lifetime: lifetime)
         }
 
-        await #expect(throws: SourceFailure.stopped(2)) {
-            let _: [TrackedElement] = try await Array(source, using: Seq.self)
+        #expect(throws: SourceFailure.stopped(2)) {
+            let _: [TrackedElement] = try Array(source, using: .sequential())
         }
 
         #expect(lifetime.constructions.load(ordering: .relaxed) == 2)
@@ -277,7 +291,7 @@ struct ArrayTests {
             TrackedElement(index[0], lifetime: lifetime)
         }
 
-        var values: [TrackedElement]? = await Array(source, using: ReferenceTaskGroupBackend.self)
+        var values: [TrackedElement]? = await Array(source, using: ReferenceTaskGroupBackend())
 
         #expect(values?.map(\.value) == Array(0 ..< count))
         withExtendedLifetime(values) {
@@ -301,7 +315,7 @@ struct ArrayTests {
         }
 
         await #expect(throws: SourceFailure.stopped(stoppedAt)) {
-            let _: [TrackedElement] = try await Array(source, using: ReferenceTaskGroupBackend.self)
+            let _: [TrackedElement] = try await Array(source, using: ReferenceTaskGroupBackend())
         }
 
         let constructions = lifetime.constructions.load(ordering: .relaxed)
@@ -317,7 +331,7 @@ struct ArrayTests {
         }
 
         await #expect(throws: ArrayBackendFailure.unavailable) {
-            let _: [TrackedElement] = try await Array(source, using: ArrayPartiallyFailingBackend.self)
+            let _: [TrackedElement] = try await Array(source, using: ArrayPartiallyFailingBackend<BackendErrors<ArrayBackendFailure>>())
         }
 
         let constructions = lifetime.constructions.load(ordering: .relaxed)

@@ -16,22 +16,19 @@ import GanglineCore
 
 /// A deliberately simple serial backend for package tests.
 ///
-/// `BackendFailure` selects the terminal overload under test. This reference
-/// implementation never originates a backend failure.
-package enum ReferenceSequentialBackend<BackendFailure: Error>: Backend {
-    package typealias Failure = BackendFailure
+/// It delinearizes each offset independently and reports body errors directly.
+/// This reference implementation never originates a backend failure.
+package struct ReferenceSequentialBackend<BodyFailure: Error>: SynchronousBackend {
+    package typealias Errors = BodyErrors<BodyFailure>
+    package init() {}
 
-    package static func parallelFor<let Rank: Int, BodyFailure: Error>(
+    package static func parallelFor<let Rank: Int>(
         _ shape: Shape<Rank>,
         with _: borrowing Void,
         _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
-    ) async throws(ExecutionError<BodyFailure, BackendFailure>) {
+    ) throws(BodyFailure) {
         for linear in 0 ..< shape.size {
-            do {
-                try body(shape.delinearize(linear))
-            } catch {
-                throw .body(error)
-            }
+            try body(shape.delinearize(linear))
         }
     }
 }
@@ -40,16 +37,17 @@ package enum ReferenceSequentialBackend<BackendFailure: Error>: Backend {
 ///
 /// It intentionally creates one child task per index. That makes concurrency
 /// easy to exercise in small tests, but is not an efficient production design.
-package enum ReferenceTaskGroupBackend: Backend {
-    package typealias Failure = Never
+package struct ReferenceTaskGroupBackend<BodyFailure: Error>: Backend {
+    package typealias Errors = BodyErrors<BodyFailure>
+    package init() {}
 
-    package static func parallelFor<let Rank: Int, BodyFailure: Error>(
+    package static func parallelFor<let Rank: Int>(
         _ shape: Shape<Rank>,
         with _: borrowing Void,
         _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
-    ) async throws(ExecutionError<BodyFailure, Never>) {
+    ) async throws(BodyFailure) {
         let executionError = await withTaskGroup(
-            of: ExecutionError<BodyFailure, Never>?.self
+            of: BodyFailure?.self
         ) { group in
             for linear in 0 ..< shape.size {
                 let index = shape.delinearize(linear)
@@ -59,14 +57,14 @@ package enum ReferenceTaskGroupBackend: Backend {
                         return nil
                     } catch let error as BodyFailure {
                         // Swift 6.2 erases a caught typed error to `any Error`.
-                        return .body(error)
+                        return error
                     } catch {
                         preconditionFailure("typed body threw an unexpected error type")
                     }
                 }
             }
 
-            var firstError: ExecutionError<BodyFailure, Never>?
+            var firstError: BodyFailure?
             for await failure in group {
                 if firstError == nil, let failure {
                     firstError = failure

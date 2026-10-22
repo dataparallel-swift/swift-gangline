@@ -22,37 +22,37 @@ private enum BroadcastFailure: Error, Equatable, Sendable {
 
 @Suite("Broadcast")
 struct BroadcastTests {
-    @Test func expandsSingletonAxes() async {
+    @Test func expandsSingletonAxes() {
         let source = Pull(shape: Shape<2>([2, 1])) {
             $0[0] * 10
         }
         let result = source.broadcast(to: Shape([2, 3]))
 
         #expect(result.shape == Shape<2>([2, 3]))
-        #expect(await Array(result, using: Seq.self) == [0, 0, 0, 10, 10, 10])
+        #expect(Array(result, using: .sequential()) == [0, 0, 0, 10, 10, 10])
     }
 
-    @Test func addsLeadingAxes() async {
+    @Test func addsLeadingAxes() {
         let vector = Pull(from: [10, 20, 30])
         let result: Pull<2, Never, Int> = vector.broadcast(to: Shape([2, 3]))
 
-        #expect(await Array(result, using: Seq.self) == [10, 20, 30, 10, 20, 30])
+        #expect(Array(result, using: .sequential()) == [10, 20, 30, 10, 20, 30])
     }
 
-    @Test func reshapeThenBroadcastInsertsAnArbitraryAxis() async {
+    @Test func reshapeThenBroadcastInsertsAnArbitraryAxis() {
         let column = Pull(from: [10, 20, 30]).reshape(to: Shape([3, 1]))
         let result = column.broadcast(to: Shape([3, 2]))
 
-        #expect(await Array(result, using: Seq.self) == [10, 10, 20, 20, 30, 30])
+        #expect(Array(result, using: .sequential()) == [10, 10, 20, 20, 30, 30])
     }
 
-    @Test func broadcastsScalarsAndEmptyResults() async {
+    @Test func broadcastsScalarsAndEmptyResults() {
         let scalar = Pull(shape: Shape<0>([])) { _ in 7 }
         let matrix: Pull<2, Never, Int> = scalar.broadcast(to: Shape([2, 2]))
         let empty = Pull(from: [42]).broadcast(to: Shape([0]))
 
-        #expect(await Array(matrix, using: Seq.self) == [7, 7, 7, 7])
-        #expect(await Array(empty, using: Seq.self).isEmpty)
+        #expect(Array(matrix, using: .sequential()) == [7, 7, 7, 7])
+        #expect(Array(empty, using: .sequential()).isEmpty)
     }
 
     @Test func preservesTypedFailures() {

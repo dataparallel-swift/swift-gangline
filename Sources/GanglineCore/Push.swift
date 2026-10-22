@@ -142,15 +142,19 @@ public struct Push<let Rank: Int, Failure: Error, Element>: Sendable {
     /// Drives this sink from a source using the given backend.
     ///
     /// The source and sink shapes must match. On success, the sink consumes one
-    /// value for every index in the shape. If this throws, some indexes may
-    /// already have been consumed and others may have been skipped, according to
-    /// the backend failure semantics.
+    /// value for every index in the shape. On failure, some indexes may already
+    /// have been consumed and others may have been skipped, according to the
+    /// backend failure semantics. Source and sink errors are body failures.
+    /// The backend's error policy reports direct errors or an ``ExecutionError``
+    /// preserving their origin. Omit `context` to use
+    /// ``AsynchronousBackend/defaultContext`` or pass an explicit context
+    /// to select runtime backend state.
     @inlinable
-    func _drain<B: Backend>(
+    public func drain<B: Backend>(
         from pull: Pull<Rank, Failure, Element>,
-        using _: B.Type,
-        with context: borrowing B.Context
-    ) async throws(ExecutionError<Failure, B.Failure>) {
+        using _: B,
+        with context: B.Context = B.defaultContext
+    ) async throws(B.Failure) where B.BodyFailure == Failure {
         precondition(
             pull.shape == shape,
             "drain(from:using:with:) requires identical source and sink shapes " +
@@ -162,65 +166,23 @@ public struct Push<let Rank: Int, Failure: Error, Element>: Sendable {
         }
     }
 
-    /// Drives this sink from a source using the given backend.
+    /// Synchronous execution using the selected backend.
     ///
-    /// The source and sink shapes must match. On success, the sink consumes one
-    /// value for every index in the shape. On failure, some indexes may already
-    /// have been consumed and others may have been skipped, according to the
-    /// backend failure semantics. A source or sink failure is returned as
-    /// ``ExecutionError/body(_:)`` and an execution-machinery failure as
-    /// ``ExecutionError/backend(_:)``. Constrained overloads remove an
-    /// impossible side of this sum when either failure type is `Never`. Omit
-    /// `context` to use ``Backend/defaultContext`` or pass an explicit context
-    /// to select runtime backend state.
+    /// Shares the storage and failure contract of ``drain(from:using:with:)-9p7a3``.
     @inlinable
-    public func drain<B: Backend>(
+    public func drain<B: SynchronousBackend>(
         from pull: Pull<Rank, Failure, Element>,
-        using _: B.Type,
+        using _: B,
         with context: B.Context = B.defaultContext
-    ) async throws(ExecutionError<Failure, B.Failure>) {
-        try await _drain(from: pull, using: B.self, with: context)
-    }
-
-    /// Drives this sink using a backend that cannot fail independently.
-    ///
-    /// Specialisation of ``drain(from:using:with:)-21byw``.
-    @inlinable
-    public func drain<B: Backend>(
-        from pull: Pull<Rank, Failure, Element>,
-        using _: B.Type,
-        with context: B.Context = B.defaultContext
-    ) async throws(Failure) where B.Failure == Never {
-        try await _rethrowBody { () async throws(ExecutionError<Failure, Never>) in
-            try await _drain(from: pull, using: B.self, with: context)
-        }
-    }
-
-    /// Drives a nonthrowing source and sink using a potentially failing backend.
-    ///
-    /// Specialisation of ``drain(from:using:with:)-21byw``.
-    @inlinable
-    public func drain<B: Backend>(
-        from pull: Pull<Rank, Failure, Element>,
-        using _: B.Type,
-        with context: B.Context = B.defaultContext
-    ) async throws(B.Failure) where Failure == Never {
-        try await _rethrowBackend { () async throws(ExecutionError<Never, B.Failure>) in
-            try await _drain(from: pull, using: B.self, with: context)
-        }
-    }
-
-    /// Drives a nonthrowing source and sink using a nonthrowing backend.
-    ///
-    /// Specialisation of ``drain(from:using:with:)-21byw``.
-    @inlinable
-    public func drain<B: Backend>(
-        from pull: Pull<Rank, Failure, Element>,
-        using _: B.Type,
-        with context: B.Context = B.defaultContext
-    ) async where Failure == Never, B.Failure == Never {
-        await _rethrowNever { () async throws(ExecutionError<Never, Never>) in
-            try await _drain(from: pull, using: B.self, with: context)
+    ) throws(B.Failure) where B.BodyFailure == Failure {
+        precondition(
+            pull.shape == shape,
+            "drain(from:using:with:) requires identical source and sink shapes " +
+                "(source: \(pull.shape), sink: \(shape))"
+        )
+        try B.parallelFor(shape, with: context) { ix throws(Failure) in
+            let value = try pull.produce(at: ix)
+            try self.consume(value, at: ix)
         }
     }
 }

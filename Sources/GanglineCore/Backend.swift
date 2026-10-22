@@ -12,28 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-/// Distinguishes a failure from a data-parallel body from a failure or execution
-/// outcome originating in the backend.
-///
-/// This enum is deliberately frozen because its cases are the complete origin
-/// taxonomy: an error either comes from an indexed body invocation or from the
-/// execution machinery outside it. Backend-specific outcomes, including
-/// cancellation observed by a backend, belong in `BackendFailure` rather than
-/// in additional cases. Freezing the taxonomy also lets client code prove that
-/// `ExecutionError<Never, Never>` is uninhabited, which permits fully
-/// nonthrowing terminal overloads.
-@frozen
-public enum ExecutionError<BodyFailure: Error, BackendFailure: Error>: Error {
-    /// The body threw this error while processing an index.
-    case body(BodyFailure)
-
-    /// The backend reported an error or execution outcome outside the body, for
-    /// example while launching, synchronizing, or observing cancellation.
-    case backend(BackendFailure)
-}
-
-extension ExecutionError: Hashable where BodyFailure: Hashable, BackendFailure: Hashable {}
-extension ExecutionError: Equatable where BodyFailure: Equatable, BackendFailure: Equatable {}
+/// The general backend interface, callable asynchronously.
+public typealias Backend = AsynchronousBackend
 
 /// The interface to a specific data-parallel executor. Multiple backends can
 /// coexist within a single program and are chosen per call site at compile
@@ -53,7 +33,13 @@ extension ExecutionError: Equatable where BodyFailure: Equatable, BackendFailure
 /// omit cross-module specialization. Any public or internal declarations used
 /// by an `@inlinable` witness must have visibility permitted by Swift's usual
 /// `@inlinable` rules.
-public protocol Backend {
+public protocol AsynchronousBackend: Sendable {
+    /// Selects how body and backend failures are represented by this execution.
+    associatedtype Errors: ExecutionErrorPolicy
+
+    /// The failure type accepted by this backend configuration's indexed body.
+    typealias BodyFailure = Errors.BodyFailure
+
     /// Failures originating in the backend rather than in the body.
     ///
     /// Examples include failures while allocating backend resources, launching
@@ -61,7 +47,10 @@ public protocol Backend {
     /// fail independently of the body uses `Never`. A backend that observes task
     /// cancellation must represent cancellation in this type; a backend whose
     /// failure is `Never` necessarily ignores task cancellation.
-    associatedtype Failure: Error
+    typealias BackendFailure = Errors.BackendFailure
+
+    /// The error thrown by execution, simplified by the selected error policy.
+    typealias Failure = Errors.Failure
 
     /// Runtime state used for one execution.
     ///
@@ -78,8 +67,8 @@ public protocol Backend {
     ///
     /// Obtaining this value must not fail. A backend that activates or acquires
     /// resources lazily performs that work in ``parallelFor(_:with:_:)`` and
-    /// reports failures through ``Failure``. The default may be shared, but it
-    /// must remain safe when independent terminal calls overlap.
+    /// reports failures through ``BackendFailure``. The default may be shared,
+    /// but must remain safe when independent terminal calls overlap.
     static var defaultContext: Context { get }
 
     /// Executes a closure in data-parallel over every index in `shape`.
@@ -107,7 +96,7 @@ public protocol Backend {
     ///
     /// Cancellation is an optional backend policy because Swift task
     /// cancellation is cooperative. A cancellation-aware backend reports
-    /// cancellation as ``ExecutionError/backend(_:)`` and may skip body
+    /// cancellation through `Errors.backend` and may skip body
     /// invocations that have not begun. It must not interrupt a body invocation
     /// that has begun, and the full completion barrier still applies before the
     /// function returns or throws. A cancellation request may race with normal
@@ -129,7 +118,8 @@ public protocol Backend {
     /// available inside the device body; device-side cooperation is a backend
     /// lowering concern.
     ///
-    /// The thrown ``ExecutionError`` classifies errors by their origin:
+    /// ``Errors`` preserves the failure origin. Its `classify` operation returns
+    /// an ``ExecutionError`` with the following meaning:
     ///
     ///  - `.body(error)` means that `error` is exactly an error thrown by one
     ///    invocation of `body`.
@@ -139,16 +129,22 @@ public protocol Backend {
     /// A backend must not report a body error as `.backend` or a backend error
     /// as `.body`. If body and backend failures both occur during one execution,
     /// the backend may report either one, but the selected error must retain its
-    /// correct classification. `Failure == Never` rules out `.backend`, and
+    /// correct classification. `BackendFailure == Never` rules out `.backend`, and
     /// `BodyFailure == Never` rules out `.body`.
-    static func parallelFor<let Rank: Int, BodyFailure: Error>(
+    ///
+    /// ``BodyErrors`` reports body errors directly, ``BackendErrors`` reports
+    /// backend errors directly, and ``CombinedErrors`` reports the tagged sum.
+    /// A policy whose execution failure is `Never` makes the call nonthrowing.
+    /// Contextual value selectors choose the policy before execution. The token
+    /// selects a static implementation; runtime state belongs in ``Context``.
+    static func parallelFor<let Rank: Int>(
         _ shape: Shape<Rank>,
         with context: borrowing Context,
         _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
-    ) async throws(ExecutionError<BodyFailure, Failure>)
+    ) async throws(Failure)
 }
 
-public extension Backend where Context == Void {
+public extension AsynchronousBackend where Context == Void {
     /// The empty context used by a stateless backend.
     @inlinable
     static var defaultContext: Void {
@@ -156,65 +152,62 @@ public extension Backend where Context == Void {
     }
 }
 
-public extension Backend {
+public extension AsynchronousBackend {
     /// Executes over every index using ``defaultContext``.
     ///
     /// This convenience preserves the context-free spelling for backends with a
     /// useful default. Terminals pass their selected context directly to the
     /// context-taking protocol requirement.
     @inlinable
-    static func parallelFor<let Rank: Int, BodyFailure: Error>(
+    static func parallelFor<let Rank: Int>(
         _ shape: Shape<Rank>,
         _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
-    ) async throws(ExecutionError<BodyFailure, Failure>) {
+    ) async throws(Failure) {
         try await parallelFor(shape, with: defaultContext, body)
     }
 }
 
-@inlinable
-package func _rethrowBody<Result, BodyFailure: Error>(
-    _ operation: () async throws(ExecutionError<BodyFailure, Never>) -> Result
-) async throws(BodyFailure) -> Result {
-    do {
-        return try await operation()
-    } catch {
-        switch error {
-        case let .body(failure):
-            throw failure
-        case let .backend(failure):
-            switch failure {}
-        }
-    }
+/// A backend that also completes execution synchronously on the calling thread.
+///
+/// Synchronous does not mean sequential: implementations may use other workers,
+/// but must join all started work before returning or throwing. The default
+/// asynchronous interface calls this implementation; it does not offload work
+/// or make a blocking implementation cooperative.
+public protocol SynchronousBackend: AsynchronousBackend {
+    static func parallelFor<let Rank: Int>(
+        _ shape: Shape<Rank>,
+        with context: borrowing Context,
+        _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
+    ) throws(Failure)
 }
 
-@inlinable
-package func _rethrowBackend<Result, BackendFailure: Error>(
-    _ operation: () async throws(ExecutionError<Never, BackendFailure>) -> Result
-) async throws(BackendFailure) -> Result {
-    do {
-        return try await operation()
-    } catch {
-        switch error {
-        case let .body(failure):
-            switch failure {}
-        case let .backend(failure):
-            throw failure
-        }
+public extension SynchronousBackend {
+    @inlinable
+    static func parallelFor<let Rank: Int>(
+        _ shape: Shape<Rank>,
+        with context: borrowing Context,
+        _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
+    ) async throws(Failure) {
+        // A named synchronous scope selects the sync witness without capturing
+        // or copying the borrowed context in a forwarding closure.
+        try _parallelForSynchronously(shape, with: context, body)
     }
-}
 
-@inlinable
-package func _rethrowNever<Result>(
-    _ operation: () async throws(ExecutionError<Never, Never>) -> Result
-) async -> Result {
-    do {
-        return try await operation()
-    } catch {
-        switch error {
-        case let .body(failure):
-            switch failure {}
-        case let .backend(failure):
-            switch failure {}
-        }
+    @inlinable
+    internal static func _parallelForSynchronously<let Rank: Int>(
+        _ shape: Shape<Rank>,
+        with context: borrowing Context,
+        _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
+    ) throws(Failure) {
+        try parallelFor(shape, with: context, body)
+    }
+
+    /// Executes synchronously using the default context.
+    @inlinable
+    static func parallelFor<let Rank: Int>(
+        _ shape: Shape<Rank>,
+        _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
+    ) throws(Failure) {
+        try parallelFor(shape, with: defaultContext, body)
     }
 }

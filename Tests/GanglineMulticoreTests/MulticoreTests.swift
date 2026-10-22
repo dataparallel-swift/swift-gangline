@@ -31,21 +31,19 @@ struct MulticoreTests {
         arguments: BackendConformanceCase.allCases
     )
     func backendConformance(test: BackendConformanceCase) async {
-        await test.check(
-            Par.self,
-            configuration: BackendConformanceConfiguration(seed: 0xC0FFEE)
-        )
+        await test.check(.parallel(),
+                         configuration: BackendConformanceConfiguration(seed: 0xC0FFEE))
     }
 
-    @Test func executesChunksInIndependentChildTasks() async throws {
+    @Test func executesChunksInIndependentChildTasks() async {
         let cancelledIndices = Atomic<UInt64>(0)
         let visits = Atomic(0)
         // Executor scheduling need not overlap children, even on multicore
         // hosts. Cancellation distinguishes their task scopes without timing.
-        let parentWasCancelled = try await Task.detached {
-            try await Par.parallelFor(
+        let parentWasCancelled = await Task.detached {
+            await Par<Never>.parallelFor(
                 Shape<1>([16]),
-                with: Par.Context(maximumTaskCount: 2)
+                with: MulticoreContext(maximumTaskCount: 2)
             ) { index in
                 if index[0] == 0 {
                     withUnsafeCurrentTask { $0?.cancel() }
@@ -63,12 +61,12 @@ struct MulticoreTests {
         #expect(cancelledIndices.load(ordering: .relaxed) == 0xFF)
     }
 
-    @Test func oneTaskContextSerializesBodyCalls() async throws {
+    @Test func oneTaskContextSerializesBodyCalls() async {
         let active = Atomic(0)
         let observedOverlap = Atomic(false)
-        try await Par.parallelFor(
+        await Par<Never>.parallelFor(
             Shape<1>([16]),
-            with: Par.Context(maximumTaskCount: 1)
+            with: MulticoreContext(maximumTaskCount: 1)
         ) { _ in
             if active.wrappingAdd(1, ordering: .relaxed).oldValue > 0 {
                 observedOverlap.store(true, ordering: .relaxed)
@@ -83,7 +81,7 @@ struct MulticoreTests {
 
     @Test func contextRequiresAPositiveMaximumTaskCount() async {
         await #expect(processExitsWith: .failure) {
-            _ = Par.Context(maximumTaskCount: 0)
+            _ = MulticoreContext(maximumTaskCount: 0)
         }
     }
 
@@ -94,9 +92,9 @@ struct MulticoreTests {
             }
 
             let visits = Atomic(0)
-            try await Par.parallelFor(
+            await Par<Never>.parallelFor(
                 Shape<1>([64]),
-                with: Par.Context(maximumTaskCount: 4)
+                with: MulticoreContext(maximumTaskCount: 4)
             ) { _ in
                 visits.wrappingAdd(1, ordering: .relaxed)
             }
@@ -109,11 +107,11 @@ struct MulticoreTests {
 
     @Test func classifiesTypedBodyFailures() async {
         await #expect(
-            throws: ExecutionError<MulticoreBodyFailure, Never>.body(.stopped(17))
+            throws: MulticoreBodyFailure.stopped(17)
         ) {
-            try await Par.parallelFor(
+            try await Par<MulticoreBodyFailure>.parallelFor(
                 Shape<1>([64]),
-                with: Par.Context(maximumTaskCount: 4)
+                with: MulticoreContext(maximumTaskCount: 4)
             ) { (index: Index<1>) throws(MulticoreBodyFailure) in
                 if index[0] == 17 {
                     throw .stopped(index[0])
@@ -137,11 +135,11 @@ struct MulticoreTests {
             index[0] * 100 + index[1] * 10 + value
         }
 
-        let expected = await Array(source, using: Seq.self)
+        let expected = Array(source, using: .sequential())
         let actual = await Array(
             source,
-            using: Par.self,
-            with: Par.Context(maximumTaskCount: 4)
+            using: .parallel(),
+            with: MulticoreContext(maximumTaskCount: 4)
         )
 
         #expect(actual == expected)
@@ -184,8 +182,8 @@ struct MulticoreTests {
 
         await sink.drain(
             from: source,
-            using: Par.self,
-            with: Par.Context(maximumTaskCount: 8)
+            using: .parallel(),
+            with: MulticoreContext(maximumTaskCount: 8)
         )
 
         let expected = Array(1 ... shape.size)
@@ -202,8 +200,8 @@ struct MulticoreTests {
 
         let values = await Array(
             source,
-            using: Par.self,
-            with: Par.Context(maximumTaskCount: 8)
+            using: .parallel(),
+            with: MulticoreContext(maximumTaskCount: 8)
         )
 
         #expect(values == (0 ..< 64).map { "value \($0)" })

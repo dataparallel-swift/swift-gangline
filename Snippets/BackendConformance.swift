@@ -20,10 +20,8 @@ import Testing
 
 @Test(arguments: BackendConformanceCase.allCases)
 func backendConformance(test: BackendConformanceCase) async {
-    await test.check(
-        Seq.self,
-        configuration: BackendConformanceConfiguration(seed: 0x5EED)
-    )
+    await test.check(.sequential(),
+                     configuration: BackendConformanceConfiguration(seed: 0x5EED))
 }
 
 // snippet.end
@@ -34,8 +32,8 @@ private enum ExampleBackendFailure: Error, Equatable {
     case unavailable
 }
 
-private enum ExampleFailingBackend: Backend {
-    typealias Failure = ExampleBackendFailure
+private struct ExampleFailingBackend: Backend {
+    typealias Errors = CombinedErrors<ConformanceBodyFailure, ExampleBackendFailure>
 
     struct Context: Sendable {
         let shouldFail: Bool
@@ -43,7 +41,7 @@ private enum ExampleFailingBackend: Backend {
 
     static let defaultContext = Context(shouldFail: false)
 
-    static func parallelFor<let Rank: Int, BodyFailure: Error>(
+    static func parallelFor<let Rank: Int>(
         _: Shape<Rank>,
         with context: borrowing Context,
         _: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
@@ -56,7 +54,7 @@ private enum ExampleFailingBackend: Backend {
 
 @Test func backendFailureConformance() async {
     await BackendFailureConformanceCase.classification.check(
-        ExampleFailingBackend.self,
+        ExampleFailingBackend(),
         fixture: BackendFailureConformanceFixture(
             context: .init(shouldFail: true),
             expectedFailure: .unavailable

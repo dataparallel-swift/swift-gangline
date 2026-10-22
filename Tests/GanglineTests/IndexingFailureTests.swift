@@ -22,7 +22,7 @@ private enum IndexingFailure: Error, Equatable, Sendable {
 
 @Suite("Indexing typed failures")
 struct IndexingFailureTests {
-    @Test func gatherIndexMappingMayThrowSharedFailure() async {
+    @Test func gatherIndexMappingMayThrowSharedFailure() {
         let source = Pull(from: [10, 20, 30])
             .setFailureType(to: IndexingFailure.self)
         let gathered = gather(source, shape: Shape<1>([3])) {
@@ -33,12 +33,12 @@ struct IndexingFailureTests {
             return index
         }
 
-        await #expect(throws: IndexingFailure.rejected(1)) {
-            let _: [Int] = try await Array(gathered, using: Seq.self)
+        #expect(throws: IndexingFailure.rejected(1)) {
+            let _: [Int] = try Array(gathered, using: .sequential())
         }
     }
 
-    @Test func slicePreservesSourceFailure() async {
+    @Test func slicePreservesSourceFailure() {
         let source = Pull<2, IndexingFailure, Int>(shape: Shape([2, 2])) {
             (index: Index<2>) throws(IndexingFailure) -> Int in
             if index[0] == 1 && index[1] == 1 {
@@ -48,8 +48,8 @@ struct IndexingFailureTests {
         }
         let sliced = source.slice(from: [1, 1], shape: Shape([1, 1]))
 
-        await #expect(throws: IndexingFailure.rejected(11)) {
-            let _: [Int] = try await Array(sliced, using: Seq.self)
+        #expect(throws: IndexingFailure.rejected(11)) {
+            let _: [Int] = try Array(sliced, using: .sequential())
         }
     }
 

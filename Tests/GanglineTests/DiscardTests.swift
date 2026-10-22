@@ -22,9 +22,9 @@ private enum DiscardFailure: Error, Sendable {
 
 @Suite("Discard")
 struct DiscardTests {
-    @Test func freeDiscardBuildsANonthrowingSink() async {
+    @Test func freeDiscardBuildsANonthrowingSink() {
         let sink: Push<1, Never, Int> = discard(shape: Shape([3]))
-        await sink.drain(from: Pull(from: [1, 2, 3]), using: Seq.self)
+        sink.drain(from: Pull(from: [1, 2, 3]), using: .sequential())
     }
 
     @Test func initializerPreservesAnExplicitFailureType() throws {
@@ -34,7 +34,7 @@ struct DiscardTests {
         try sink.consume(42, at: [0])
     }
 
-    @Test func contrazipCanDiscardOneComponent() async {
+    @Test func contrazipCanDiscardOneComponent() {
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 3)
         buffer.initialize(repeating: 0)
         defer {
@@ -49,7 +49,7 @@ struct DiscardTests {
         let source = Pull(shape: sink.shape) {
             ($0[0] + 1, "ignored")
         }
-        await sink.drain(from: source, using: Seq.self)
+        sink.drain(from: source, using: .sequential())
 
         #expect(Array(buffer) == [1, 2, 3])
     }

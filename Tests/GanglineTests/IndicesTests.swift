@@ -22,7 +22,7 @@ private enum IndexedFailure: Error, Equatable, Sendable {
 
 @Suite("Indices")
 struct IndicesTests {
-    @Test func producesEveryIndexInRowMajorOrder() async {
+    @Test func producesEveryIndexInRowMajorOrder() {
         func acceptsNever(_ source: Pull<2, Never, Index<2>>) -> Pull<2, Never, Index<2>> {
             source
         }
@@ -33,26 +33,26 @@ struct IndicesTests {
             [0, 0], [0, 1], [0, 2],
             [1, 0], [1, 1], [1, 2],
         ]
-        let actual = await Array(source, using: Seq.self)
+        let actual = Array(source, using: .sequential())
             .map { [$0[0], $0[1]] }
 
         #expect(source.shape == shape)
         #expect(actual == expected)
     }
 
-    @Test func supportsScalarAndEmptyShapes() async {
+    @Test func supportsScalarAndEmptyShapes() {
         let scalar = indices(shape: Shape<0>([]))
         let empty = indices(shape: Shape<2>([2, 0]))
 
-        #expect(await Array(scalar, using: Seq.self).count == 1)
-        #expect(await Array(empty, using: Seq.self).isEmpty)
+        #expect(Array(scalar, using: .sequential()).count == 1)
+        #expect(Array(empty, using: .sequential()).isEmpty)
     }
 
-    @Test func indexedPairsEachElementWithItsIndex() async {
+    @Test func indexedPairsEachElementWithItsIndex() {
         let source = Pull(shape: Shape<2>([2, 2])) {
             $0[0] * 10 + $0[1]
         }
-        let result = await Array(source.indexed(), using: Seq.self)
+        let result = Array(source.indexed(), using: .sequential())
 
         #expect(result.count == 4)
         #expect(result[0].0[0] == 0)

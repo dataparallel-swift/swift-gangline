@@ -27,8 +27,15 @@ extension BodyFailureScenario: CustomStringConvertible {
     }
 }
 
-package struct ConformanceBodyFailure: Error, Equatable, Sendable {
-    package let linearIndex: Int
+/// The body error used by reusable backend conformance checks.
+///
+/// Select a backend configuration accepting this type when invoking the kit.
+public struct ConformanceBodyFailure: Error, Equatable, Sendable {
+    public let linearIndex: Int
+
+    public init(linearIndex: Int) {
+        self.linearIndex = linearIndex
+    }
 }
 
 private enum BodyFailureViolation: Error, CustomStringConvertible {
@@ -72,10 +79,10 @@ package func bodyFailureScenarioGenerator<let Rank: Int>(
 }
 
 package func evaluateBodyFailureConformance<B: Backend>(
-    _: B.Type,
+    _: B,
     context: B.Context,
     configuration: BackendConformanceConfiguration
-) async -> PropertyFailure<BodyFailureScenario<2>>? {
+) async -> PropertyFailure<BodyFailureScenario<2>>? where B.BodyFailure == ConformanceBodyFailure {
     let generator: Generator<BodyFailureScenario<2>> = bodyFailureScenarioGenerator(
         configuration: configuration
     )
@@ -92,7 +99,7 @@ package func evaluateBodyFailureConformance<B: Backend>(
         let visits = Atomic(UInt64(0))
         let observedDuplicate = Atomic(false)
         let observedOutOfRange = Atomic(false)
-        var executionFailure: ExecutionError<ConformanceBodyFailure, B.Failure>?
+        var executionFailure: ExecutionError<ConformanceBodyFailure, B.BackendFailure>?
 
         do {
             try await B.parallelFor(scenario.shape, with: context) { index throws(ConformanceBodyFailure) in
@@ -112,8 +119,8 @@ package func evaluateBodyFailureConformance<B: Backend>(
                 }
             }
             executionFailure = nil
-        } catch let error as ExecutionError<ConformanceBodyFailure, B.Failure> {
-            executionFailure = error
+        } catch let error as B.Failure {
+            executionFailure = B.Errors.classify(error)
         } catch {
             preconditionFailure("typed backend execution threw an unexpected error type")
         }
@@ -149,13 +156,13 @@ package func evaluateBodyFailureConformance<B: Backend>(
 }
 
 package func checkBodyFailure<B: Backend>(
-    _: B.Type,
+    _ backend: B,
     context: B.Context,
     configuration: BackendConformanceConfiguration,
     sourceLocation: SourceLocation
-) async {
+) async where B.BodyFailure == ConformanceBodyFailure {
     if let failure = await evaluateBodyFailureConformance(
-        B.self,
+        backend,
         context: context,
         configuration: configuration
     ) {

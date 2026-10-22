@@ -72,12 +72,12 @@ not provided by this operation: it reduces the entire source to one scalar.
 
 ### Failures And Cancellation
 
-Producer, combining, and output-sink failures are reported through
-`ExecutionError.body`; backend launch failures use `ExecutionError.backend`.
-All pipeline components share the source's `Failure`. The usual terminal
-specializations expose only the body error when the backend cannot fail, only
-the backend error for nonthrowing pipelines, or no thrown error when neither
-can fail. The method provides all four combinations.
+Producer, combining, and output-sink failures are body failures; launch failures
+are backend failures. All pipeline components share the source's `Failure`.
+The selected backend policy exposes direct body errors, direct backend errors,
+or the `ExecutionError` tagged sum. There is no `try` when execution cannot fail.
+Use `.sequential()` for synchronous reduction or `await` with `.parallel()` for
+asynchronous execution. Both forms complete every pass before returning.
 
 Each pass joins before the next starts; all launched work has joined when the
 operation returns or throws. Scratch remains fully initialized but may contain

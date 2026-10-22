@@ -82,11 +82,20 @@ public enum BackendConformanceCase: String, CaseIterable, Sendable {
 
     /// Runs this conformance check against a backend and context.
     public func check<B: Backend>(
-        _ backend: B.Type,
+        _ backend: B,
         context: B.Context = B.defaultContext,
         configuration: BackendConformanceConfiguration = BackendConformanceConfiguration(),
         sourceLocation: SourceLocation = #_sourceLocation
-    ) async {
+    ) async where B.BodyFailure == ConformanceBodyFailure {
+        await _check(backend, context: context, configuration: configuration, sourceLocation: sourceLocation)
+    }
+
+    private func _check<B: Backend>(
+        _ backend: B,
+        context: B.Context,
+        configuration: BackendConformanceConfiguration,
+        sourceLocation: SourceLocation
+    ) async where B.BodyFailure == ConformanceBodyFailure {
         switch self {
         case .exactVisits:
             await checkExactVisits(
@@ -110,6 +119,16 @@ public enum BackendConformanceCase: String, CaseIterable, Sendable {
                 sourceLocation: sourceLocation
             )
         }
+    }
+
+    /// Runs the check with a synchronous backend's asynchronous bridge.
+    public func check<B: SynchronousBackend>(
+        _ backend: B,
+        context: B.Context = B.defaultContext,
+        configuration: BackendConformanceConfiguration = BackendConformanceConfiguration(),
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) async where B.BodyFailure == ConformanceBodyFailure {
+        await _check(backend, context: context, configuration: configuration, sourceLocation: sourceLocation)
     }
 }
 
@@ -136,12 +155,12 @@ public struct BackendFailureConformanceFixture<B: Backend> {
     /// Context that causes the backend failure under test.
     public let context: B.Context
 
-    package let matchesFailure: (B.Failure) -> Bool
+    package let matchesFailure: (B.BackendFailure) -> Bool
 
     /// Creates a fixture with a predicate that recognizes the expected failure.
     public init(
         context: B.Context,
-        matchesFailure: @escaping (B.Failure) -> Bool
+        matchesFailure: @escaping (B.BackendFailure) -> Bool
     ) {
         self.context = context
         self.matchesFailure = matchesFailure
@@ -150,8 +169,8 @@ public struct BackendFailureConformanceFixture<B: Backend> {
     /// Creates a fixture for an equatable backend failure.
     public init(
         context: B.Context,
-        expectedFailure: B.Failure
-    ) where B.Failure: Equatable {
+        expectedFailure: B.BackendFailure
+    ) where B.BackendFailure: Equatable {
         self.init(context: context) { $0 == expectedFailure }
     }
 }
@@ -172,11 +191,11 @@ public enum BackendFailureConformanceCase: String, CaseIterable, Sendable {
 
     /// Runs this conformance check with a failure-inducing fixture.
     public func check<B: Backend>(
-        _ backend: B.Type,
+        _ backend: B,
         fixture: BackendFailureConformanceFixture<B>,
         configuration: BackendConformanceConfiguration = BackendConformanceConfiguration(),
         sourceLocation: SourceLocation = #_sourceLocation
-    ) async {
+    ) async where B.BodyFailure == ConformanceBodyFailure {
         if let failure = await evaluateBackendFailureConformance(
             self,
             backend,
@@ -219,33 +238,33 @@ private enum ExactVisitFailure: Error, CustomStringConvertible {
 }
 
 private func checkExactVisits<B: Backend>(
-    _: B.Type,
+    _ backend: B,
     context: B.Context,
     configuration: BackendConformanceConfiguration,
     sourceLocation: SourceLocation
-) async {
+) async where B.BodyFailure == ConformanceBodyFailure {
     guard await checkExactVisitsRank(
         Shape<0>.self,
-        backend: B.self,
+        backend: backend,
         context: context,
         configuration: configuration,
         sourceLocation: sourceLocation
     ), await checkExactVisitsRank(
         Shape<1>.self,
-        backend: B.self,
+        backend: backend,
         context: context,
         configuration: configuration,
         sourceLocation: sourceLocation
     ), await checkExactVisitsRank(
         Shape<2>.self,
-        backend: B.self,
+        backend: backend,
         context: context,
         configuration: configuration,
         sourceLocation: sourceLocation
     ) else { return }
     await checkExactVisitsRank(
         Shape<3>.self,
-        backend: B.self,
+        backend: backend,
         context: context,
         configuration: configuration,
         sourceLocation: sourceLocation
@@ -255,11 +274,11 @@ private func checkExactVisits<B: Backend>(
 @discardableResult
 private func checkExactVisitsRank<let Rank: Int, B: Backend>(
     _: Shape<Rank>.Type,
-    backend: B.Type,
+    backend: B,
     context: B.Context,
     configuration: BackendConformanceConfiguration,
     sourceLocation: SourceLocation
-) async -> Bool {
+) async -> Bool where B.BodyFailure == ConformanceBodyFailure {
     if let failure = await evaluateExactVisitConformance(
         Shape<Rank>.self,
         backend: backend,
@@ -273,13 +292,13 @@ private func checkExactVisitsRank<let Rank: Int, B: Backend>(
 }
 
 package func evaluateExactVisitConformance<B: Backend>(
-    _: B.Type,
+    _ backend: B,
     context: B.Context,
     configuration: BackendConformanceConfiguration
-) async -> PropertyFailure<Shape<2>>? {
+) async -> PropertyFailure<Shape<2>>? where B.BodyFailure == ConformanceBodyFailure {
     await evaluateExactVisitConformance(
         Shape<2>.self,
-        backend: B.self,
+        backend: backend,
         context: context,
         configuration: configuration
     )
@@ -287,10 +306,10 @@ package func evaluateExactVisitConformance<B: Backend>(
 
 private func evaluateExactVisitConformance<let Rank: Int, B: Backend>(
     _: Shape<Rank>.Type,
-    backend _: B.Type,
+    backend _: B,
     context: B.Context,
     configuration: BackendConformanceConfiguration
-) async -> PropertyFailure<Shape<Rank>>? {
+) async -> PropertyFailure<Shape<Rank>>? where B.BodyFailure == ConformanceBodyFailure {
     let generator: Generator<Shape<Rank>> = shapeGenerator(
         extents: 0 ... configuration.maximumExtent,
         maximumSize: configuration.maximumShapeSize

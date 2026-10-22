@@ -39,21 +39,21 @@ struct TransposeTests {
         }
     }
 
-    @Test func matrixMemberAndFreeFormsTransposeSources() async {
+    @Test func matrixMemberAndFreeFormsTransposeSources() {
         let matrix = Pull(shape: Shape<2>([2, 3])) {
             $0[0] * 10 + $0[1]
         }
 
         #expect(matrix.transposed().shape == Shape<2>([3, 2]))
-        #expect(await Array(matrix.transposed(), using: Seq.self) == [0, 10, 1, 11, 2, 12])
-        #expect(await Array(transpose(matrix), using: Seq.self) == [0, 10, 1, 11, 2, 12])
+        #expect(Array(matrix.transposed(), using: .sequential()) == [0, 10, 1, 11, 2, 12])
+        #expect(Array(transpose(matrix), using: .sequential()) == [0, 10, 1, 11, 2, 12])
         #expect(
-            await Array(transpose(matrix, axes: [1, 0]), using: Seq.self)
+            Array(transpose(matrix, axes: [1, 0]), using: .sequential())
                 == [0, 10, 1, 11, 2, 12]
         )
     }
 
-    @Test func memberAndFreeFormsTransposeSinks() async {
+    @Test func memberAndFreeFormsTransposeSinks() {
         let memberBuffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 6)
         let freeBuffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 6)
         memberBuffer.initialize(repeating: 0)
@@ -73,8 +73,8 @@ struct TransposeTests {
         let source = Pull(shape: Shape<2>([3, 2])) {
             $0[0] * 10 + $0[1]
         }
-        await member.drain(from: source, using: Seq.self)
-        await free.drain(from: source, using: Seq.self)
+        member.drain(from: source, using: .sequential())
+        free.drain(from: source, using: .sequential())
 
         #expect(Array(memberBuffer) == [0, 10, 20, 1, 11, 21])
         #expect(Array(freeBuffer) == [0, 10, 20, 1, 11, 21])

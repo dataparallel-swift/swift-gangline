@@ -9,7 +9,7 @@ For ordinary host-side use, materialize a source with
 asynchronous backend call and returns elements in row-major order.
 
 ```swift
-let values = await Array(source, using: Seq.self)
+let values = Array(source, using: .sequential())
 ```
 
 For nontrivial elements, the implementation tracks which temporary slots were

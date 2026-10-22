@@ -19,7 +19,7 @@ import Testing
 
 @Suite("Indexing Pull combinators")
 struct IndexingPullTests {
-    @Test func gatherChangesRankAndRemainsLazy() async {
+    @Test func gatherChangesRankAndRemainsLazy() {
         let mappings = Mutex(0)
         let source = Pull(shape: Shape<2>([2, 3])) { index in
             index[0] * 10 + index[1]
@@ -31,39 +31,39 @@ struct IndexingPullTests {
 
         #expect(mappings.withLock { $0 } == 0)
         #expect(gathered.shape == Shape<1>([3]))
-        #expect(await Array(gathered, using: Seq.self) == [12, 11, 10])
+        #expect(Array(gathered, using: .sequential()) == [12, 11, 10])
         #expect(mappings.withLock { $0 } == 3)
     }
 
-    @Test func rectangularSliceRebasesEveryDimension() async {
+    @Test func rectangularSliceRebasesEveryDimension() {
         let source = Pull(shape: Shape<2>([3, 4])) { index in
             index[0] * 10 + index[1]
         }
         let sliced = source.slice(from: [1, 1], shape: Shape([2, 2]))
 
         #expect(sliced.shape == Shape<2>([2, 2]))
-        #expect(await Array(sliced, using: Seq.self) == [11, 12, 21, 22])
+        #expect(Array(sliced, using: .sequential()) == [11, 12, 21, 22])
     }
 
-    @Test func sliceSupportsScalarAndBoundaryEmptyViews() async {
+    @Test func sliceSupportsScalarAndBoundaryEmptyViews() {
         let scalar = Pull(shape: Shape<0>([])) { _ in 42 }
             .slice(from: [], shape: Shape([]))
         let empty = Pull(shape: Shape<2>([3, 4])) { _ in 1 }
             .slice(from: [3, 4], shape: Shape([0, 0]))
 
-        #expect(await Array(scalar, using: Seq.self) == [42])
-        #expect(await Array(empty, using: Seq.self).isEmpty)
+        #expect(Array(scalar, using: .sequential()) == [42])
+        #expect(Array(empty, using: .sequential()).isEmpty)
     }
 
-    @Test func rankOneSliceAcceptsRangeExpressions() async {
+    @Test func rankOneSliceAcceptsRangeExpressions() {
         let source = Pull(from: Array(0 ..< 10))
 
-        #expect(await Array(source.slice(2 ..< 5), using: Seq.self) == [2, 3, 4])
-        #expect(await Array(source.slice(7...), using: Seq.self) == [7, 8, 9])
-        #expect(await Array(source.slice(..<3), using: Seq.self) == [0, 1, 2])
+        #expect(Array(source.slice(2 ..< 5), using: .sequential()) == [2, 3, 4])
+        #expect(Array(source.slice(7...), using: .sequential()) == [7, 8, 9])
+        #expect(Array(source.slice(..<3), using: .sequential()) == [0, 1, 2])
     }
 
-    @Test func concatRoutesAlongAnyAxis() async {
+    @Test func concatRoutesAlongAnyAxis() {
         let top = Pull(shape: Shape<2>([1, 2])) { $0[1] }
         let bottom = Pull(shape: Shape<2>([2, 2])) { 10 + $0[0] * 10 + $0[1] }
         let rows = concat(top, bottom, along: 0)
@@ -73,19 +73,19 @@ struct IndexingPullTests {
         let columns = concat(left, right, along: 1)
 
         #expect(rows.shape == Shape<2>([3, 2]))
-        #expect(await Array(rows, using: Seq.self) == [0, 1, 10, 11, 20, 21])
+        #expect(Array(rows, using: .sequential()) == [0, 1, 10, 11, 20, 21])
         #expect(columns.shape == Shape<2>([2, 3]))
-        #expect(await Array(columns, using: Seq.self) == [0, 1, 2, 10, 11, 12])
+        #expect(Array(columns, using: .sequential()) == [0, 1, 2, 10, 11, 12])
     }
 
-    @Test func rankOneConcatUsesAxisZero() async {
+    @Test func rankOneConcatUsesAxisZero() {
         let result = concat(Pull(from: [1, 2]), Pull(from: [3, 4, 5]))
 
         #expect(result.shape == Shape<1>([5]))
-        #expect(await Array(result, using: Seq.self) == [1, 2, 3, 4, 5])
+        #expect(Array(result, using: .sequential()) == [1, 2, 3, 4, 5])
     }
 
-    @Test func splitCreatesDisjointAxisViews() async {
+    @Test func splitCreatesDisjointAxisViews() {
         let source = Pull(shape: Shape<2>([2, 3])) {
             $0[0] * 10 + $0[1]
         }
@@ -93,15 +93,15 @@ struct IndexingPullTests {
 
         #expect(parts.lower.shape == Shape<2>([2, 1]))
         #expect(parts.upper.shape == Shape<2>([2, 2]))
-        #expect(await Array(parts.lower, using: Seq.self) == [0, 10])
-        #expect(await Array(parts.upper, using: Seq.self) == [1, 2, 11, 12])
+        #expect(Array(parts.lower, using: .sequential()) == [0, 10])
+        #expect(Array(parts.upper, using: .sequential()) == [1, 2, 11, 12])
     }
 
-    @Test func rankOneSplitUsesAxisZero() async {
+    @Test func rankOneSplitUsesAxisZero() {
         let (left, right) = Pull(from: [1, 2, 3, 4, 5]).split(at: 2)
 
-        #expect(await Array(left, using: Seq.self) == [1, 2])
-        #expect(await Array(right, using: Seq.self) == [3, 4, 5])
+        #expect(Array(left, using: .sequential()) == [1, 2])
+        #expect(Array(right, using: .sequential()) == [3, 4, 5])
     }
 
     @Test func sliceValidatesItsRegion() async {

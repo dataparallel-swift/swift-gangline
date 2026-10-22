@@ -38,5 +38,11 @@ indexes produced by user-supplied routing closures.
 
 ### Backend Execution
 
+- ``AsynchronousBackend``
+- ``SynchronousBackend``
 - ``Backend``
 - ``ExecutionError``
+- ``ExecutionErrorPolicy``
+- ``BodyErrors``
+- ``BackendErrors``
+- ``CombinedErrors``

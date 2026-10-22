@@ -23,63 +23,36 @@ import GanglineCore
 /// thread pool.
 ///
 /// The backend cannot fail independently of the body and deliberately ignores
-/// task cancellation, so its `Failure` type is `Never`. Body invocations may
+/// task cancellation, so its `BackendFailure` type is `Never`. Body invocations may
 /// continue after another invocation throws. The reported body failure is
 /// selected nondeterministically after every submitted child task completes.
-public enum Par: Backend {
-    public typealias Failure = Never
+public struct Par<BodyFailure: Error>: AsynchronousBackend {
+    public typealias Errors = BodyErrors<BodyFailure>
+    public typealias Context = MulticoreContext
 
-    /// Scheduling configuration for one multicore execution.
-    public struct Context: Hashable, Sendable {
-        /// The maximum number of child tasks submitted for one execution.
-        ///
-        /// An execution with fewer elements submits at most one task per
-        /// element. The backend may submit fewer tasks after chunking the index
-        /// domain.
-        public let maximumTaskCount: Int
-
-        /// Creates a scheduling context.
-        ///
-        /// - Precondition: `maximumTaskCount` is positive.
-        public init(maximumTaskCount: Int) {
-            precondition(
-                maximumTaskCount > 0,
-                "Par.Context maximum task count must be positive"
-            )
-            self.maximumTaskCount = maximumTaskCount
-        }
-    }
+    @inlinable
+    public init() {}
 
     /// A context targeting eight chunks per active logical processor.
-    ///
-    /// Extra chunks allow Swift's global executor to balance bodies whose cost
-    /// varies by index. The heuristic may evolve without changing `Par`'s
-    /// execution semantics.
-    public static let defaultContext: Context = {
-        let processorCount = max(1, ProcessInfo.processInfo.activeProcessorCount)
-        let maximumTaskCount = processorCount > Int.max / 8
-            ? Int.max
-            : processorCount * 8
-        return Context(maximumTaskCount: maximumTaskCount)
-    }()
+    public static var defaultContext: Context {
+        MulticoreContext.defaultContext
+    }
 
-    /// Executes `body` concurrently over contiguous row-major chunks.
-    ///
-    /// `Par` ignores task cancellation. It stops the remainder of a chunk when
-    /// its body throws, permits other chunks to finish, and returns only after
-    /// every submitted child task has completed.
+    /// Executes synchronous body work in child tasks and joins every started task.
     @inlinable
-    public static func parallelFor<let Rank: Int, BodyFailure: Error>(
+    public static func parallelFor<let Rank: Int>(
         _ shape: Shape<Rank>,
         with context: borrowing Context,
         _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
-    ) async throws(ExecutionError<BodyFailure, Never>) {
+    ) async throws(BodyFailure) {
         guard shape.size > 0 else { return }
 
         let chunkCount = min(shape.size, context.maximumTaskCount)
         let chunkSize = shape.size / chunkCount
         let largerChunkCount = shape.size % chunkCount
 
+        // Task-group closures erase typed throws on supported compilers. Carry
+        // typed failures as values and report one only after every child joins.
         let bodyFailure = await withTaskGroup(of: BodyFailure?.self) { group in
             for chunk in 0 ..< chunkCount {
                 let start = chunk * chunkSize + min(chunk, largerChunkCount)
@@ -89,29 +62,18 @@ public enum Par: Backend {
                         var index = Index<Rank>(repeating: 0)
                         for offset in start ..< start + count {
                             index[0] = offset
-                            do {
-                                try body(index)
-                            } catch let failure as BodyFailure {
-                                // Swift 6.2 erases a caught typed error to `any Error`.
-                                return failure
-                            } catch {
-                                preconditionFailure("typed body threw an unexpected error type")
-                            }
+                            do { try body(index) }
+                            catch let failure as BodyFailure { return failure }
+                            catch { preconditionFailure("typed body threw an unexpected error type") }
                         }
                         return nil
                     }
 
                     var index = shape.delinearize(start)
                     for offset in 0 ..< count {
-                        do {
-                            try body(index)
-                        } catch let failure as BodyFailure {
-                            // Swift 6.2 erases a caught typed error to `any Error`.
-                            return failure
-                        } catch {
-                            preconditionFailure("typed body threw an unexpected error type")
-                        }
-
+                        do { try body(index) }
+                        catch let failure as BodyFailure { return failure }
+                        catch { preconditionFailure("typed body threw an unexpected error type") }
                         guard offset + 1 < count else { continue }
                         var axis = Rank - 1
                         while axis >= 0 {
@@ -126,7 +88,6 @@ public enum Par: Backend {
                     return nil
                 }
             }
-
             var firstFailure: BodyFailure?
             for await failure in group {
                 if firstFailure == nil, let failure {
@@ -135,9 +96,50 @@ public enum Par: Backend {
             }
             return firstFailure
         }
-
         if let bodyFailure {
-            throw .body(bodyFailure)
+            throw bodyFailure
         }
     }
+}
+
+public extension AsynchronousBackend {
+    /// Selects multicore execution with the pipeline's inferred error.
+    @inlinable
+    static func parallel<E: Error>() -> Par<E> where Self == Par<E> {
+        Par()
+    }
+}
+
+/// Scheduling configuration shared by every multicore error configuration.
+public struct MulticoreContext: Hashable, Sendable {
+    /// The maximum number of child tasks submitted for one execution.
+    ///
+    /// An execution with fewer elements submits at most one task per
+    /// element. The backend may submit fewer tasks after chunking the index
+    /// domain.
+    public let maximumTaskCount: Int
+
+    /// Creates a scheduling context.
+    ///
+    /// - Precondition: `maximumTaskCount` is positive.
+    public init(maximumTaskCount: Int) {
+        precondition(
+            maximumTaskCount > 0,
+            "MulticoreContext maximum task count must be positive"
+        )
+        self.maximumTaskCount = maximumTaskCount
+    }
+
+    /// A context targeting eight chunks per active logical processor.
+    ///
+    /// Extra chunks allow Swift's global executor to balance bodies whose cost
+    /// varies by index. The heuristic may evolve without changing `Par`'s
+    /// execution semantics.
+    public static let defaultContext: MulticoreContext = {
+        let processorCount = max(1, ProcessInfo.processInfo.activeProcessorCount)
+        let maximumTaskCount = processorCount > Int.max / 8
+            ? Int.max
+            : processorCount * 8
+        return MulticoreContext(maximumTaskCount: maximumTaskCount)
+    }()
 }

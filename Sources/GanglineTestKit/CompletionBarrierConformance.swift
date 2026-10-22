@@ -130,10 +130,10 @@ package func validateCompletionBarrier(
 }
 
 package func evaluateCompletionBarrierConformance<B: Backend>(
-    _: B.Type,
+    _: B,
     context: B.Context,
     configuration: BackendConformanceConfiguration
-) async -> PropertyFailure<BodyFailureScenario<2>>? {
+) async -> PropertyFailure<BodyFailureScenario<2>>? where B.BodyFailure == ConformanceBodyFailure {
     let generator: Generator<BodyFailureScenario<2>> = bodyFailureScenarioGenerator(
         configuration: configuration
     )
@@ -149,7 +149,7 @@ package func evaluateCompletionBarrierConformance<B: Backend>(
     ) { scenario in
         let successState = ConformanceVisitState()
         let successStorage = ConformanceWriteStorage(count: scenario.shape.size)
-        var successFailure: ExecutionError<Never, B.Failure>?
+        var successFailure: ExecutionError<ConformanceBodyFailure, B.BackendFailure>?
 
         do {
             try await B.parallelFor(scenario.shape, with: context) { index in
@@ -160,8 +160,8 @@ package func evaluateCompletionBarrierConformance<B: Backend>(
                 successState.complete(visit.mask)
             }
             successFailure = nil
-        } catch let error as ExecutionError<Never, B.Failure> {
-            successFailure = error
+        } catch let error as B.Failure {
+            successFailure = B.Errors.classify(error)
         } catch {
             preconditionFailure("typed backend execution threw an unexpected error type")
         }
@@ -171,7 +171,7 @@ package func evaluateCompletionBarrierConformance<B: Backend>(
             case let .backend(failure):
                 throw CompletionBarrierViolation.backendFailure(String(describingForTest: failure))
             case let .body(failure):
-                switch failure {}
+                throw failure
             }
         }
         try validateCompletionBarrier(
@@ -182,7 +182,7 @@ package func evaluateCompletionBarrierConformance<B: Backend>(
 
         let failureState = ConformanceVisitState()
         let failureStorage = ConformanceWriteStorage(count: scenario.shape.size)
-        var executionFailure: ExecutionError<ConformanceBodyFailure, B.Failure>?
+        var executionFailure: ExecutionError<ConformanceBodyFailure, B.BackendFailure>?
 
         do {
             try await B.parallelFor(scenario.shape, with: context) { index throws(ConformanceBodyFailure) in
@@ -196,8 +196,8 @@ package func evaluateCompletionBarrierConformance<B: Backend>(
                 }
             }
             executionFailure = nil
-        } catch let error as ExecutionError<ConformanceBodyFailure, B.Failure> {
-            executionFailure = error
+        } catch let error as B.Failure {
+            executionFailure = B.Errors.classify(error)
         } catch {
             preconditionFailure("typed backend execution threw an unexpected error type")
         }
@@ -222,13 +222,13 @@ package func evaluateCompletionBarrierConformance<B: Backend>(
 }
 
 package func checkCompletionBarrier<B: Backend>(
-    _: B.Type,
+    _ backend: B,
     context: B.Context,
     configuration: BackendConformanceConfiguration,
     sourceLocation: SourceLocation
-) async {
+) async where B.BodyFailure == ConformanceBodyFailure {
     if let failure = await evaluateCompletionBarrierConformance(
-        B.self,
+        backend,
         context: context,
         configuration: configuration
     ) {

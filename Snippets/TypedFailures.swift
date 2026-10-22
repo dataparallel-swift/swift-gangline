@@ -33,9 +33,9 @@ func checkedValues() -> Pull<1, ValidationError, Int> {
         }
 }
 
-func typedFailures() async {
+func typedFailures() {
     do {
-        _ = try await Array(checkedValues(), using: Seq.self)
+        _ = try Array(checkedValues(), using: .sequential())
     } catch {
         // error has the concrete type ValidationError
     }
@@ -44,9 +44,9 @@ func typedFailures() async {
 // snippet.end
 
 @Test
-func typedFailuresExample() async {
-    await typedFailures()
-    await #expect(throws: ValidationError.negative) {
-        let _: [Int] = try await Array(checkedValues(), using: Seq.self)
+func typedFailuresExample() {
+    typedFailures()
+    #expect(throws: ValidationError.negative) {
+        let _: [Int] = try Array(checkedValues(), using: .sequential())
     }
 }

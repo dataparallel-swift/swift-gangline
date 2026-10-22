@@ -19,7 +19,7 @@ import Testing
 
 @Suite("Element-wise Push combinators")
 struct ElementwisePushTests {
-    @Test func contramapTransformsBeforeConsumption() async {
+    @Test func contramapTransformsBeforeConsumption() {
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 3)
         buffer.initialize(repeating: 0)
         defer {
@@ -30,12 +30,12 @@ struct ElementwisePushTests {
         let sink: Push<1, Never, Double> = Push(into: buffer).contramap {
             Int($0.rounded())
         }
-        await sink.drain(from: Pull(from: [1.4, 2.6, 3.5]), using: Seq.self)
+        sink.drain(from: Pull(from: [1.4, 2.6, 3.5]), using: .sequential())
 
         #expect(Array(buffer) == [1, 3, 4])
     }
 
-    @Test func indexDependentContramapSupportsOneAndTwoAuxiliarySources() async {
+    @Test func indexDependentContramapSupportsOneAndTwoAuxiliarySources() {
         let singleBuffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 3)
         let multiBuffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 3)
         singleBuffer.initialize(repeating: 0)
@@ -57,14 +57,14 @@ struct ElementwisePushTests {
             input * weight + offset
         }
         let input = Pull(from: [1, 2, 3])
-        await single.drain(from: input, using: Seq.self)
-        await multi.drain(from: input, using: Seq.self)
+        single.drain(from: input, using: .sequential())
+        multi.drain(from: input, using: .sequential())
 
         #expect(Array(singleBuffer) == [11, 22, 33])
         #expect(Array(multiBuffer) == [110, 240, 390])
     }
 
-    @Test func contrazipRoutesPairComponents() async {
+    @Test func contrazipRoutesPairComponents() {
         let ints = UnsafeMutableBufferPointer<Int>.allocate(capacity: 3)
         let doubles = UnsafeMutableBufferPointer<Double>.allocate(capacity: 3)
         ints.initialize(repeating: 0)
@@ -78,13 +78,13 @@ struct ElementwisePushTests {
 
         let sink = contrazip(Push(into: ints), Push(into: doubles))
         let source = Pull(from: [(1, 1.5), (2, 2.5), (3, 3.5)])
-        await sink.drain(from: source, using: Seq.self)
+        sink.drain(from: source, using: .sequential())
 
         #expect(Array(ints) == [1, 2, 3])
         #expect(Array(doubles) == [1.5, 2.5, 3.5])
     }
 
-    @Test func contrazipRoutesTripleComponents() async {
+    @Test func contrazipRoutesTripleComponents() {
         let first = UnsafeMutableBufferPointer<Int>.allocate(capacity: 3)
         let second = UnsafeMutableBufferPointer<Int>.allocate(capacity: 3)
         let third = UnsafeMutableBufferPointer<Int>.allocate(capacity: 3)
@@ -100,14 +100,14 @@ struct ElementwisePushTests {
 
         let sink = contrazip(Push(into: first), Push(into: second), Push(into: third))
         let source = Pull(from: [(1, 10, 100), (2, 20, 200), (3, 30, 300)])
-        await sink.drain(from: source, using: Seq.self)
+        sink.drain(from: source, using: .sequential())
 
         #expect(Array(first) == [1, 2, 3])
         #expect(Array(second) == [10, 20, 30])
         #expect(Array(third) == [100, 200, 300])
     }
 
-    @Test func contrazipThenContramapSplitsEachValueOnce() async {
+    @Test func contrazipThenContramapSplitsEachValueOnce() {
         let values = UnsafeMutableBufferPointer<Int>.allocate(capacity: 3)
         let squares = UnsafeMutableBufferPointer<Int>.allocate(capacity: 3)
         values.initialize(repeating: 0)
@@ -121,13 +121,13 @@ struct ElementwisePushTests {
 
         let sink = contrazip(Push(into: values), Push(into: squares))
             .contramap { value in (value, value * value) }
-        await sink.drain(from: Pull(from: [1, 2, 3]), using: Seq.self)
+        sink.drain(from: Pull(from: [1, 2, 3]), using: .sequential())
 
         #expect(Array(values) == [1, 2, 3])
         #expect(Array(squares) == [1, 4, 9])
     }
 
-    @Test func alongsideAndOperatorFanOut() async {
+    @Test func alongsideAndOperatorFanOut() {
         let a = UnsafeMutableBufferPointer<Int>.allocate(capacity: 3)
         let b = UnsafeMutableBufferPointer<Int>.allocate(capacity: 3)
         let c = UnsafeMutableBufferPointer<Int>.allocate(capacity: 3)
@@ -144,8 +144,8 @@ struct ElementwisePushTests {
 
         let named = Push(into: a).alongside(Push(into: b).contramap { $0 * 10 })
         let operated = Push(into: c) &&& Push(into: d).contramap { $0 * $0 }
-        await named.drain(from: Pull(from: [1, 2, 3]), using: Seq.self)
-        await operated.drain(from: Pull(from: [1, 2, 3]), using: Seq.self)
+        named.drain(from: Pull(from: [1, 2, 3]), using: .sequential())
+        operated.drain(from: Pull(from: [1, 2, 3]), using: .sequential())
 
         #expect(Array(a) == [1, 2, 3])
         #expect(Array(b) == [10, 20, 30])
@@ -153,7 +153,7 @@ struct ElementwisePushTests {
         #expect(Array(d) == [1, 4, 9])
     }
 
-    @Test func chainedFanOutConsumesBranchesFromLeftToRight() async {
+    @Test func chainedFanOutConsumesBranchesFromLeftToRight() {
         let events = Mutex<[String]>([])
         let shape = Shape<1>([2])
         let first = Push<1, Never, Int>(shape: shape) { _, value in
@@ -167,7 +167,7 @@ struct ElementwisePushTests {
         }
 
         let sink = first &&& second &&& third
-        await sink.drain(from: Pull(from: [10, 20]), using: Seq.self)
+        sink.drain(from: Pull(from: [10, 20]), using: .sequential())
 
         #expect(events.withLock { $0 } == [
             "first 10", "second 10", "third 10",

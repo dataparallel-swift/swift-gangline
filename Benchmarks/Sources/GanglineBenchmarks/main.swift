@@ -135,22 +135,37 @@ private func runVisibleOneMap(
     _ output: UnsafeMutableBufferPointer<Double>
 ) async -> Double {
     let source = Pull(shape: Shape<1>([output.count])) { index in Double(index[0]) }
-    await source.map(pointwiseValue).drain(into: output, using: Seq.self)
+    source.map(pointwiseValue).drain(into: output, using: .sequential())
     return output[0] + output[output.count - 1]
 }
 
 @inline(never)
 private func runVisibleFourMaps<B: Backend>(
     _ output: UnsafeMutableBufferPointer<Double>,
-    using _: B.Type
-) async -> Double where B.Failure == Never {
+    using backend: B
+) async -> Double where B.BodyFailure == Never, B.Failure == Never {
     let source = Pull(shape: Shape<1>([output.count])) { index in Double(index[0]) }
     let pipeline = source
         .map { $0 * 2 }
         .map { $0 + 1 }
         .map { $0 * $0 }
         .map { $0 - 3 }
-    await pipeline.drain(into: output, using: B.self)
+    await pipeline.drain(into: output, using: backend)
+    return output[0] + output[output.count - 1]
+}
+
+@inline(never)
+private func runVisibleFourMaps<B: SynchronousBackend>(
+    _ output: UnsafeMutableBufferPointer<Double>,
+    using backend: B
+) -> Double where B.BodyFailure == Never, B.Failure == Never {
+    let source = Pull(shape: Shape<1>([output.count])) { index in Double(index[0]) }
+    let pipeline = source
+        .map { $0 * 2 }
+        .map { $0 + 1 }
+        .map { $0 * $0 }
+        .map { $0 - 3 }
+    pipeline.drain(into: output, using: backend)
     return output[0] + output[output.count - 1]
 }
 
@@ -165,7 +180,7 @@ private func runConcreteSeqFourMaps(
         .map { $0 + 1 }
         .map { $0 * $0 }
         .map { $0 - 3 }
-    await pipeline.drain(into: output, using: Seq.self)
+    pipeline.drain(into: output, using: .sequential())
     return output[0] + output[output.count - 1]
 }
 
@@ -173,8 +188,8 @@ private func runConcreteSeqFourMaps(
 private func runOpaqueFourMaps(
     _ output: UnsafeMutableBufferPointer<Double>
 ) async -> Double {
-    await makeOpaquePointwisePipeline(count: output.count)
-        .drain(into: output, using: Seq.self)
+    makeOpaquePointwisePipeline(count: output.count)
+        .drain(into: output, using: .sequential())
     return output[0] + output[output.count - 1]
 }
 
@@ -186,7 +201,7 @@ private func runRankTwo(
     let source = Pull(shape: Shape<2>([side, side])) { index in
         Double(index[0] * side + index[1])
     }
-    await source.map(pointwiseValue).drain(into: output, using: Seq.self)
+    source.map(pointwiseValue).drain(into: output, using: .sequential())
     return output[0] + output[output.count - 1]
 }
 
@@ -198,7 +213,7 @@ private func runRankThree(
     let source = Pull(shape: shape, produce: { index in
         Double((index[0] * shape.extent[1] + index[1]) * shape.extent[2] + index[2])
     })
-    await source.map(pointwiseValue).drain(into: output, using: Seq.self)
+    source.map(pointwiseValue).drain(into: output, using: .sequential())
     return output[0] + output[output.count - 1]
 }
 
@@ -210,10 +225,10 @@ private func runReshape(
     let source = Pull(shape: Shape<2>([side, side])) { index in
         Double(index[0] * side + index[1])
     }
-    await source
+    source
         .reshape(to: Shape<1>([output.count]))
         .map(pointwiseValue)
-        .drain(into: output, using: Seq.self)
+        .drain(into: output, using: .sequential())
     return output[0] + output[output.count - 1]
 }
 
@@ -222,7 +237,7 @@ private func runBitwiseArray(count: Int) async -> Double {
     let source = Pull(shape: Shape<1>([count])) { index in
         pointwiseValue(Double(index[0]))
     }
-    let array = await Array(source, using: Seq.self)
+    let array = Array(source, using: .sequential())
     return array[0] + array[array.count - 1]
 }
 
@@ -231,19 +246,31 @@ private func runNontrivialArray(count: Int) async -> Double {
     let source = Pull(shape: Shape<1>([count])) { index in
         BoxedDouble(pointwiseValue(Double(index[0])))
     }
-    let array = await Array(source, using: Seq.self)
+    let array = Array(source, using: .sequential())
     return array[0].value + array[array.count - 1].value
 }
 
 @inline(never)
 private func runHeavy<B: Backend>(
     _ output: UnsafeMutableBufferPointer<Double>,
-    using _: B.Type
-) async -> Double where B.Failure == Never {
+    using backend: B
+) async -> Double where B.BodyFailure == Never, B.Failure == Never {
     let source = Pull(shape: Shape<1>([output.count])) { index in
         heavyValue(Double(index[0]))
     }
-    await source.drain(into: output, using: B.self)
+    await source.drain(into: output, using: backend)
+    return output[0] + output[output.count - 1]
+}
+
+@inline(never)
+private func runHeavy<B: SynchronousBackend>(
+    _ output: UnsafeMutableBufferPointer<Double>,
+    using backend: B
+) -> Double where B.BodyFailure == Never, B.Failure == Never {
+    let source = Pull(shape: Shape<1>([output.count])) { index in
+        heavyValue(Double(index[0]))
+    }
+    source.drain(into: output, using: backend)
     return output[0] + output[output.count - 1]
 }
 
@@ -253,20 +280,11 @@ private func runDirectPar(
     taskCount: Int
 ) async -> Double {
     let output = BufferReference(output)
-    do {
-        try await Par.parallelFor(
-            Shape<1>([output.value.count]),
-            with: Par.Context(maximumTaskCount: taskCount)
-        ) { index in
-            output.value[index[0]] = pointwiseValue(Double(index[0]))
-        }
-    } catch {
-        switch error {
-        case let .body(failure):
-            switch failure {}
-        case let .backend(failure):
-            switch failure {}
-        }
+    await Par<Never>.parallelFor(
+        Shape<1>([output.value.count]),
+        with: MulticoreContext(maximumTaskCount: taskCount)
+    ) { index in
+        output.value[index[0]] = pointwiseValue(Double(index[0]))
     }
     return output.value[0] + output.value[output.value.count - 1]
 }
@@ -346,8 +364,8 @@ private func runTreeReduction<B: Backend>(
     count: Int,
     scratch: UnsafeMutableBufferPointer<Double>,
     output: UnsafeMutableBufferPointer<Double>,
-    using _: B.Type
-) async -> Double where B.Failure == Never {
+    using backend: B
+) async -> Double where B.BodyFailure == Never, B.Failure == Never {
     let source = Pull(shape: Shape<1>([count])) { index in
         Double(index[0] + 1)
     }
@@ -362,7 +380,33 @@ private func runTreeReduction<B: Backend>(
         0, +,
         into: outputSink,
         scratch: scratchView,
-        using: B.self
+        using: backend
+    )
+    return output[0]
+}
+
+@inline(never)
+private func runTreeReduction<B: SynchronousBackend>(
+    count: Int,
+    scratch: UnsafeMutableBufferPointer<Double>,
+    output: UnsafeMutableBufferPointer<Double>,
+    using backend: B
+) -> Double where B.BodyFailure == Never, B.Failure == Never {
+    let source = Pull(shape: Shape<1>([count])) { index in
+        Double(index[0] + 1)
+    }
+    let scratchShape = Shape<1>([scratch.count])
+    let scratchView = MutableStorageView(
+        source: Pull(shape: scratchShape, from: UnsafeBufferPointer(scratch)),
+        sink: Push(shape: scratchShape, into: scratch)
+    )
+    let outputSink = Push<0, Never, Double>(shape: Shape([]), into: output)
+
+    source.reduceTree(
+        0, +,
+        into: outputSink,
+        scratch: scratchView,
+        using: backend
     )
     return output[0]
 }
@@ -370,8 +414,8 @@ private func runTreeReduction<B: Backend>(
 @inline(never)
 private func runAllocatedTreeReduction<B: Backend>(
     count: Int,
-    using _: B.Type
-) async -> Double where B.Failure == Never {
+    using backend: B
+) async -> Double where B.BodyFailure == Never, B.Failure == Never {
     let scratch = Buffer(
         repeating: 0.0,
         count: treeReductionScratchCount(count)
@@ -381,7 +425,25 @@ private func runAllocatedTreeReduction<B: Backend>(
         count: count,
         scratch: scratch.value,
         output: output.value,
-        using: B.self
+        using: backend
+    )
+}
+
+@inline(never)
+private func runAllocatedTreeReduction<B: SynchronousBackend>(
+    count: Int,
+    using backend: B
+) -> Double where B.BodyFailure == Never, B.Failure == Never {
+    let scratch = Buffer(
+        repeating: 0.0,
+        count: treeReductionScratchCount(count)
+    )
+    let output = Buffer(repeating: 0.0, count: 1)
+    return runTreeReduction(
+        count: count,
+        scratch: scratch.value,
+        output: output.value,
+        using: backend
     )
 }
 
@@ -882,13 +944,13 @@ private func makeBenchmarks(configuration: Configuration) -> [Benchmark] {
             await runConcreteSeqFourMaps(concreteSeqOutput.value)
         },
         Benchmark(name: "generic / 4 maps / Seq", elementCount: count, expected: expectedPointwise) {
-            await runVisibleFourMaps(genericSeqOutput.value, using: Seq.self)
+            runVisibleFourMaps(genericSeqOutput.value, using: .sequential())
         },
         Benchmark(name: "opaque / 4 maps / Seq", elementCount: count, expected: expectedPointwise) {
             await runOpaqueFourMaps(opaqueOutput.value)
         },
         Benchmark(name: "generic / 4 maps / Par", elementCount: count, expected: expectedPointwise) {
-            await runVisibleFourMaps(parallelOutput.value, using: Par.self)
+            await runVisibleFourMaps(parallelOutput.value, using: .parallel())
         },
         Benchmark(name: "direct body / Par", elementCount: count, expected: expectedPointwise) {
             await runDirectPar(parallelOutput.value, taskCount: processorCount)
@@ -920,10 +982,10 @@ private func makeBenchmarks(configuration: Configuration) -> [Benchmark] {
             await runNontrivialArray(count: nontrivialCount)
         },
         Benchmark(name: "heavier body / Seq", elementCount: count, expected: expectedHeavy) {
-            await runHeavy(heavySequentialOutput.value, using: Seq.self)
+            runHeavy(heavySequentialOutput.value, using: .sequential())
         },
         Benchmark(name: "heavier body / Par", elementCount: count, expected: expectedHeavy) {
-            await runHeavy(heavyParallelOutput.value, using: Par.self)
+            await runHeavy(heavyParallelOutput.value, using: .parallel())
         },
         Benchmark(name: "reduction / direct loop", elementCount: count, expected: expectedReduction) {
             runDirectReduction(count: count)
@@ -935,25 +997,25 @@ private func makeBenchmarks(configuration: Configuration) -> [Benchmark] {
             runDirectPullBufferReduction(reductionInput)
         },
         Benchmark(name: "reduction / Seq / allocated", elementCount: count, expected: expectedReduction) {
-            await runAllocatedTreeReduction(count: count, using: Seq.self)
+            runAllocatedTreeReduction(count: count, using: .sequential())
         },
         Benchmark(name: "reduction / Seq / reused", elementCount: count, expected: expectedReduction) {
-            await runTreeReduction(
+            runTreeReduction(
                 count: count,
                 scratch: reductionSequentialScratch.value,
                 output: reductionSequentialOutput.value,
-                using: Seq.self
+                using: .sequential()
             )
         },
         Benchmark(name: "reduction / Par / allocated", elementCount: count, expected: expectedReduction) {
-            await runAllocatedTreeReduction(count: count, using: Par.self)
+            await runAllocatedTreeReduction(count: count, using: .parallel())
         },
         Benchmark(name: "reduction / Par / reused", elementCount: count, expected: expectedReduction) {
             await runTreeReduction(
                 count: count,
                 scratch: reductionParallelScratch.value,
                 output: reductionParallelOutput.value,
-                using: Par.self
+                using: .parallel()
             )
         },
     ]

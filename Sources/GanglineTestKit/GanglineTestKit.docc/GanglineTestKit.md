@@ -17,6 +17,11 @@ pass a custom backend type and context to validate another implementation.
 
 @Snippet(path: "BackendConformance", slice: "example")
 
+Configure the backend for ``ConformanceBodyFailure``. Contextual selectors infer
+that type from the check; explicit backend tokens may name it directly. The kit
+normalizes the backend's execution error through its error policy so direct and
+combined error representations are tested against the same origin contract.
+
 Set a seed in ``BackendConformanceConfiguration`` for a deterministic run.
 When a generated case fails, the TestKit reports the chosen seed and a shrunk
 counterexample through Swift Testing.
@@ -45,3 +50,4 @@ failure with the ordinary initializer.
 - ``BackendConformanceConfiguration``
 - ``BackendFailureConformanceCase``
 - ``BackendFailureConformanceFixture``
+- ``ConformanceBodyFailure``

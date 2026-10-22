@@ -69,7 +69,7 @@ struct RawTerminalTests {
         #expect(try typed.produce(at: [2]) == 7)
     }
 
-    @Test func pullDrainIntoAssignsInitializedBuffer() async {
+    @Test func pullDrainIntoAssignsInitializedBuffer() {
         let pull = Pull(shape: Shape<2>([2, 2])) { ix in
             ix[0] * 10 + ix[1]
         }
@@ -81,11 +81,11 @@ struct RawTerminalTests {
             buffer.deallocate()
         }
 
-        await pull.drain(into: buffer, using: RawTerminalBackend.self)
+        pull.drain(into: buffer, using: RawTerminalBackend())
         #expect(Array(buffer) == [0, 1, 10, 11])
     }
 
-    @Test func pullDrainInitializingInitializesUninitializedBuffer() async {
+    @Test func pullDrainInitializingInitializesUninitializedBuffer() {
         let pull = Pull(shape: Shape([3])) { $0[0] + 3 }
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 3)
         var initialized = false
@@ -96,12 +96,12 @@ struct RawTerminalTests {
             buffer.deallocate()
         }
 
-        await pull.drain(initializing: buffer, using: RawTerminalBackend.self)
+        pull.drain(initializing: buffer, using: RawTerminalBackend())
         initialized = true
         #expect(Array(buffer) == [3, 4, 5])
     }
 
-    @Test func pushDrainFromAssignsInitializedBuffer() async {
+    @Test func pushDrainFromAssignsInitializedBuffer() {
         let pull = Pull(shape: Shape<2>([2, 2])) { ix in
             ix[0] * 10 + ix[1]
         }
@@ -114,11 +114,11 @@ struct RawTerminalTests {
         }
 
         let sink = Push(shape: Shape<2>([2, 2]), into: buffer)
-        await sink.drain(from: pull, using: RawTerminalBackend.self)
+        sink.drain(from: pull, using: RawTerminalBackend())
         #expect(Array(buffer) == [0, 1, 10, 11])
     }
 
-    @Test func pushInitializingSinkInitializesUninitializedBuffer() async {
+    @Test func pushInitializingSinkInitializesUninitializedBuffer() {
         let pull = Pull(shape: Shape<2>([2, 2])) { ix in
             ix[0] * 10 + ix[1]
         }
@@ -133,7 +133,7 @@ struct RawTerminalTests {
         }
 
         let sink = Push(shape: Shape<2>([2, 2]), initializing: buffer)
-        await sink.drain(from: pull, using: RawTerminalBackend.self)
+        sink.drain(from: pull, using: RawTerminalBackend())
         initialized = true
         #expect(Array(buffer) == [0, 1, 10, 11])
     }
@@ -148,7 +148,7 @@ struct RawTerminalTests {
             }
 
             let pull = Pull(shape: Shape([3])) { $0[0] }
-            await pull.drain(into: buffer, using: RawTerminalBackend.self)
+            pull.drain(into: buffer, using: RawTerminalBackend())
         }
 
         await #expect(processExitsWith: .failure) {
@@ -158,7 +158,7 @@ struct RawTerminalTests {
             }
 
             let pull = Pull(shape: Shape([3])) { $0[0] }
-            await pull.drain(initializing: buffer, using: RawTerminalBackend.self)
+            pull.drain(initializing: buffer, using: RawTerminalBackend())
         }
     }
 
@@ -173,7 +173,7 @@ struct RawTerminalTests {
 
             let pull = Pull(shape: Shape([3])) { $0[0] }
             let sink = Push(shape: Shape([2]), into: buffer)
-            await sink.drain(from: pull, using: RawTerminalBackend.self)
+            sink.drain(from: pull, using: RawTerminalBackend())
         }
     }
 

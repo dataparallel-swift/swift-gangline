@@ -16,10 +16,10 @@ import GanglineCore
 import GanglineTestKit
 import Testing
 
-private enum ConsumerBackend: Backend {
-    typealias Failure = Never
+private struct ConsumerBackend: Backend {
+    typealias Errors = CombinedErrors<ConformanceBodyFailure, Never>
 
-    static func parallelFor<let Rank: Int, BodyFailure: Error>(
+    static func parallelFor<let Rank: Int>(
         _ shape: Shape<Rank>,
         with _: borrowing Void,
         _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
@@ -38,10 +38,10 @@ private enum ConsumerBackendFailure: Error, Equatable {
     case unavailable
 }
 
-private enum ConsumerFailingBackend: Backend {
-    typealias Failure = ConsumerBackendFailure
+private struct ConsumerFailingBackend: Backend {
+    typealias Errors = CombinedErrors<ConformanceBodyFailure, ConsumerBackendFailure>
 
-    static func parallelFor<let Rank: Int, BodyFailure: Error>(
+    static func parallelFor<let Rank: Int>(
         _: Shape<Rank>,
         with _: borrowing Void,
         _: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
@@ -53,7 +53,7 @@ private enum ConsumerFailingBackend: Backend {
 @Test func backendConformanceFromExternalTestTarget() async {
     for test in BackendConformanceCase.allCases {
         await test.check(
-            ConsumerBackend.self,
+            ConsumerBackend(),
             configuration: BackendConformanceConfiguration(
                 iterationCount: 10,
                 maximumShapeSize: 16,
@@ -63,7 +63,7 @@ private enum ConsumerFailingBackend: Backend {
     }
 
     await BackendFailureConformanceCase.classification.check(
-        ConsumerFailingBackend.self,
+        ConsumerFailingBackend(),
         fixture: BackendFailureConformanceFixture(
             context: (),
             expectedFailure: ConsumerBackendFailure.unavailable

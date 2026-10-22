@@ -29,16 +29,14 @@ struct SequentialTests {
         arguments: BackendConformanceCase.allCases
     )
     func backendConformance(test: BackendConformanceCase) async {
-        await test.check(
-            Seq.self,
-            configuration: BackendConformanceConfiguration(seed: 0x5EED)
-        )
+        await test.check(.sequential(),
+                         configuration: BackendConformanceConfiguration(seed: 0x5EED))
     }
 
-    @Test func visitsIndexesInRowMajorOrder() async throws {
+    @Test func visitsIndexesInRowMajorOrder() {
         let seen = Mutex<[Int]>([])
 
-        try await Seq.parallelFor(Shape<2>([2, 3])) { ix in
+        Seq<Never>.parallelFor(Shape<2>([2, 3])) { ix in
             seen.withLock { $0.append(ix[0] * 10 + ix[1]) }
         }
 
@@ -52,7 +50,7 @@ struct SequentialTests {
             }
 
             let visits = Mutex(0)
-            try await Seq.parallelFor(Shape<1>([4])) { _ in
+            Seq<Never>.parallelFor(Shape<1>([4])) { _ in
                 visits.withLock { $0 += 1 }
             }
             return (Task.isCancelled, visits.withLock { $0 })
@@ -62,11 +60,11 @@ struct SequentialTests {
         #expect(visits == 4)
     }
 
-    @Test func stopsAtFirstBodyFailure() async {
+    @Test func stopsAtFirstBodyFailure() {
         let seen = Mutex<[Int]>([])
 
-        await #expect(throws: ExecutionError<SequentialFailure, Never>.body(.stopped(2))) {
-            try await Seq.parallelFor(Shape<1>([5])) { (ix: Index<1>) throws(SequentialFailure) in
+        #expect(throws: SequentialFailure.stopped(2)) {
+            try Seq<SequentialFailure>.parallelFor(Shape<1>([5])) { (ix: Index<1>) throws(SequentialFailure) in
                 seen.withLock { $0.append(ix[0]) }
                 if ix[0] == 2 {
                     throw .stopped(ix[0])

@@ -18,7 +18,7 @@ import Testing
 
 // snippet.example
 
-func mutableStorage() async -> [Int] {
+func mutableStorage() -> [Int] {
     let shape = Shape<2>([2, 3])
     let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: shape.size)
     buffer.initialize(repeating: 0)
@@ -32,13 +32,13 @@ func mutableStorage() async -> [Int] {
         sink: Push(shape: shape, into: buffer)
     )
     let values = indices(shape: shape).map { shape.linearize($0) + 1 }
-    await view.sink.drain(from: values, using: Seq.self)
-    return await Array(view.source, using: Seq.self)
+    view.sink.drain(from: values, using: .sequential())
+    return Array(view.source, using: .sequential())
 }
 
 // snippet.end
 
 @Test
-func mutableStorageExample() async {
-    #expect(await mutableStorage() == [1, 2, 3, 4, 5, 6])
+func mutableStorageExample() {
+    #expect(mutableStorage() == [1, 2, 3, 4, 5, 6])
 }

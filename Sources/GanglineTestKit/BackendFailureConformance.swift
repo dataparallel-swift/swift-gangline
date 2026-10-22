@@ -38,10 +38,10 @@ private enum BackendFailureViolation: Error, CustomStringConvertible {
 
 package func evaluateBackendFailureConformance<B: Backend>(
     _ test: BackendFailureConformanceCase,
-    _: B.Type,
+    _: B,
     fixture: BackendFailureConformanceFixture<B>,
     configuration: BackendConformanceConfiguration
-) async -> PropertyFailure<Shape<1>>? {
+) async -> PropertyFailure<Shape<1>>? where B.BodyFailure == ConformanceBodyFailure {
     let generator: Generator<Shape<1>> = shapeGenerator(
         extents: 1 ... configuration.maximumExtent,
         maximumSize: configuration.maximumShapeSize
@@ -56,12 +56,12 @@ package func evaluateBackendFailureConformance<B: Backend>(
     switch test {
     case .classification:
         return await evaluateProperty(generator, configuration: propertyConfiguration) { shape in
-            var executionFailure: ExecutionError<Never, B.Failure>?
+            var executionFailure: ExecutionError<ConformanceBodyFailure, B.BackendFailure>?
             do {
                 try await B.parallelFor(shape, with: fixture.context) { _ in }
                 executionFailure = nil
-            } catch let error as ExecutionError<Never, B.Failure> {
-                executionFailure = error
+            } catch let error as B.Failure {
+                executionFailure = B.Errors.classify(error)
             } catch {
                 preconditionFailure("typed backend execution threw an unexpected error type")
             }
@@ -77,7 +77,7 @@ package func evaluateBackendFailureConformance<B: Backend>(
                     )
                 }
             case let .body(failure):
-                switch failure {}
+                throw failure
             }
             return true
         }
@@ -86,7 +86,7 @@ package func evaluateBackendFailureConformance<B: Backend>(
         return await evaluateProperty(generator, configuration: propertyConfiguration) { shape in
             let state = ConformanceVisitState()
             let storage = ConformanceWriteStorage(count: shape.size)
-            var executionFailure: ExecutionError<ConformanceBodyFailure, B.Failure>?
+            var executionFailure: ExecutionError<ConformanceBodyFailure, B.BackendFailure>?
 
             do {
                 try await B.parallelFor(shape, with: fixture.context) { index throws(ConformanceBodyFailure) in
@@ -98,8 +98,8 @@ package func evaluateBackendFailureConformance<B: Backend>(
                     throw ConformanceBodyFailure(linearIndex: visit.linear)
                 }
                 executionFailure = nil
-            } catch let error as ExecutionError<ConformanceBodyFailure, B.Failure> {
-                executionFailure = error
+            } catch let error as B.Failure {
+                executionFailure = B.Errors.classify(error)
             } catch {
                 preconditionFailure("typed backend execution threw an unexpected error type")
             }
@@ -131,7 +131,7 @@ package func evaluateBackendFailureConformance<B: Backend>(
         return await evaluateProperty(generator, configuration: propertyConfiguration) { shape in
             let state = ConformanceVisitState()
             let storage = ConformanceWriteStorage(count: shape.size)
-            var executionFailure: ExecutionError<Never, B.Failure>?
+            var executionFailure: ExecutionError<ConformanceBodyFailure, B.BackendFailure>?
 
             do {
                 try await B.parallelFor(shape, with: fixture.context) { index in
@@ -142,8 +142,8 @@ package func evaluateBackendFailureConformance<B: Backend>(
                     state.complete(visit.mask)
                 }
                 executionFailure = nil
-            } catch let error as ExecutionError<Never, B.Failure> {
-                executionFailure = error
+            } catch let error as B.Failure {
+                executionFailure = B.Errors.classify(error)
             } catch {
                 preconditionFailure("typed backend execution threw an unexpected error type")
             }
@@ -163,7 +163,7 @@ package func evaluateBackendFailureConformance<B: Backend>(
                     )
                 }
             case let .body(failure):
-                switch failure {}
+                throw failure
             }
             try validateCompletionBarrier(state: state, storage: storage)
             return true

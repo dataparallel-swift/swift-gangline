@@ -14,5 +14,5 @@
 
 import GanglineSequential
 
-let backend: Seq.Type = Seq.self
-precondition(backend == Seq.self)
+let backend = Seq<Never>()
+precondition(type(of: backend) == Seq<Never>.self)

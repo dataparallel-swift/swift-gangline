@@ -22,17 +22,17 @@ private enum ReshapeFailure: Error, Equatable, Sendable {
 
 @Suite("Reshape")
 struct ReshapeTests {
-    @Test func pullReshapeChangesRankAndExtentsInRowMajorOrder() async {
+    @Test func pullReshapeChangesRankAndExtentsInRowMajorOrder() {
         let source = Pull(shape: Shape<2>([2, 3])) { index in
             index[0] * 10 + index[1]
         }
         let reshaped = source.reshape(to: Shape<3>([3, 1, 2]))
 
         #expect(reshaped.shape == Shape<3>([3, 1, 2]))
-        #expect(await Array(reshaped, using: Seq.self) == [0, 1, 2, 10, 11, 12])
+        #expect(Array(reshaped, using: .sequential()) == [0, 1, 2, 10, 11, 12])
     }
 
-    @Test func pushReshapeChangesRankAndExtentsInRowMajorOrder() async {
+    @Test func pushReshapeChangesRankAndExtentsInRowMajorOrder() {
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 6)
         buffer.initialize(repeating: 0)
         defer {
@@ -45,20 +45,20 @@ struct ReshapeTests {
         let source = Pull(shape: sink.shape) { index in
             sink.shape.linearize(index) + 1
         }
-        await sink.drain(from: source, using: Seq.self)
+        sink.drain(from: source, using: .sequential())
 
         #expect(sink.shape == Shape<3>([3, 1, 2]))
         #expect(Array(buffer) == [1, 2, 3, 4, 5, 6])
     }
 
-    @Test func flattenReturnsRankOnePullAndPushViews() async {
+    @Test func flattenReturnsRankOnePullAndPushViews() {
         let source = Pull(shape: Shape<2>([2, 2])) { index in
             index[0] * 2 + index[1] + 1
         }
         let flattenedSource = source.flatten()
 
         #expect(flattenedSource.shape == Shape<1>([4]))
-        #expect(await Array(flattenedSource, using: Seq.self) == [1, 2, 3, 4])
+        #expect(Array(flattenedSource, using: .sequential()) == [1, 2, 3, 4])
 
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 4)
         buffer.initialize(repeating: 0)
@@ -70,18 +70,18 @@ struct ReshapeTests {
         let destination = Push(shape: Shape<2>([2, 2]), into: buffer)
         let flattenedSink = destination.flatten()
         #expect(flattenedSink.shape == Shape<1>([4]))
-        await flattenedSink.drain(from: Pull(from: [5, 6, 7, 8]), using: Seq.self)
+        flattenedSink.drain(from: Pull(from: [5, 6, 7, 8]), using: .sequential())
         #expect(Array(buffer) == [5, 6, 7, 8])
     }
 
-    @Test func reshapeSupportsScalarAndEmptyShapes() async {
+    @Test func reshapeSupportsScalarAndEmptyShapes() {
         let scalar = Pull(shape: Shape<0>([]), repeating: 42)
             .reshape(to: Shape<2>([1, 1]))
         let empty = Pull(shape: Shape<2>([2, 0]), repeating: 42)
             .reshape(to: Shape<3>([0, 3, 4]))
 
-        #expect(await Array(scalar, using: Seq.self) == [42])
-        #expect(await Array(empty, using: Seq.self).isEmpty)
+        #expect(Array(scalar, using: .sequential()) == [42])
+        #expect(Array(empty, using: .sequential()).isEmpty)
     }
 
     @Test func reshapePreservesPullAndPushFailures() {

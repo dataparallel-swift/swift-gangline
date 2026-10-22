@@ -4,7 +4,8 @@ Gangline separates computation graphs, execution, and allocation ownership.
 The owned-storage prototype and a real struct-of-arrays adapter established
 that these roles can remain independent without adding a storage generic to
 every combinator. This document records the selected decomposition and its
-rationale, rather than the prototype API or a future allocator specification.
+rationale, rather than prototype APIs or a future allocator specification. It
+also records the execution/effect decomposition and its compiler constraints.
 
 ## Package boundaries
 
@@ -111,6 +112,82 @@ runtime execution state. Collective strategy can depend on both context and
 workload; a context-insensitive isParallel flag is not a sufficient selection
 mechanism. Static identity also preserves a straightforward target for future
 compiler lowering without requiring recovery of a backend from an instance.
+
+Terminals accept statically typed selection-token values, not backend metatypes.
+Tokens select static requirements; they do not carry execution state. A selected
+backend has one body failure type and an error policy that injects and classifies
+body/backend errors without type erasure. Synchronous capability refines the
+async-callable interface and supplies a non-offloading bridge. There are two
+terminal implementations, not a Cartesian product of error specializations.
+Context types that should be shared across policies are declared independently
+of generic backend tokens. See [Fusion and Execution](../Sources/Gangline/Gangline.docc/Articles/FusionAndExecution.md)
+for selector usage, generic-call behavior and the precise completion/error
+contracts.
+
+### Execution effects and policy selection
+
+AsynchronousBackend is the general callable interface, also named Backend;
+SynchronousBackend refines it. The distinction describes how callers invoke an
+executor, not whether bodies run concurrently. The inherited async bridge calls
+the synchronous witness through a named synchronous scope, preserving the
+borrowed context without capturing or copying it into a forwarding closure.
+It neither creates tasks nor makes blocking execution cooperative.
+
+ExecutionError.swift owns the frozen body/backend origin sum and error policies.
+Their three aliases separate the accepted BodyFailure, independently occurring
+BackendFailure, and the actual thrown Failure. BodyErrors exposes body errors
+directly; BackendErrors exposes backend errors for a nonthrowing body;
+CombinedErrors preserves both origins in ExecutionError. Selection happens once
+when configuring the backend, not dynamically per element. Generic terminals
+propagate the chosen Failure instead of recomputing a type-level error union.
+This removes the previous four-way Never overload families and rethrow helpers.
+
+One configured backend accepts one body failure type. A generic caller cannot
+retroactively select a different policy when specialized with Never: optimizer
+specialization does not change a declaration's thrown type. A nonthrowing-body
+overload may select BackendErrors explicitly. Fallible backends can centralize
+that choice in overloaded contextual selectors rather than duplicating it in
+every terminal. The built-in Seq and Par use BodyErrors.
+
+Contextual selectors are preferred over metatypes or explicit token constructors.
+In async scopes, the latter selected synchronous terminal overloads on Swift
+6.2/6.3 but asynchronous overloads on 6.4 in the tested cases. The contextual
+`.sequential()` member, declared only on SynchronousBackend, consistently selected
+synchronous execution on all three. It is intentionally not also declared on
+the broader protocol. Independent protocols with an explicit async adapter and
+distinct sync/async operation names were viable alternatives, but would sacrifice
+implicit async substitutability or require longer terminal names.
+
+### Compiler and optimization constraints
+
+Backend selectors and empty token initializers are inlinable as well as execution
+witnesses. Making only the loop visible can still retain closure allocation or
+metadata/witness/initializer calls at the selection boundary. The maintained
+cross-module codegen gate checks a real synchronous Float pipeline's output loop
+for indirect calls and closure allocation/ownership overhead; this is a bounded
+code-generation result, not a timing or general zero-overhead claim.
+
+A concrete non-generic Never-body backend with a rank-generic InlineArray index
+closure crashed SILGen witness reabstraction on Linux Swift 6.2.4 and 6.3.3
+(`removingMoveOnlyWrapper`); the minimized case compiled on 6.4. Making the backend
+generic over body error or policy avoids that defect even when instantiated with
+Never. This is separate from the earlier throws(Never) producer-accessor issue.
+No unsafe cast or non-inlining workaround is required by the selected design.
+
+An exploratory comparison of direct Pull drains against routing through Push
+found zero entry-continuation closure allocations for both forms with synchronous
+Float rank-one and rank-three assignment/initialization on Swift 6.3.3 and 6.4.
+This superseded extra rank-three allocations observed before synchronous
+execution was introduced. It does not establish equivalence for async Par,
+throwing bodies, nontrivial elements, or the complete hot call graph. Pull drains
+therefore retain direct implementations pending that broader comparison.
+
+The exploratory models are not maintained package code. Production typed-effect
+tests, compiled snippets, external consumer fixtures and the codegen gate cover
+the selected design. Initial migration validation passed 211 release tests with
+warnings-as-errors on Linux Noble aarch64 Swift 6.2.4, 6.3.3 and 6.4, as well as
+ASan and TSan (with serial test scheduling but concurrent backend child work).
+See the validation guide for the maintained checks.
 
 Initial GPU exploration assumes unified memory with runtime allocation
 interposition. That does not settle device-only allocations, transfers or

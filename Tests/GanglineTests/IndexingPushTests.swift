@@ -18,7 +18,7 @@ import Testing
 
 @Suite("Indexing Push combinators")
 struct IndexingPushTests {
-    @Test func shiftedRoutesIntoRectangularRegion() async {
+    @Test func shiftedRoutesIntoRectangularRegion() {
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 12)
         buffer.initialize(repeating: 0)
         defer {
@@ -29,12 +29,12 @@ struct IndexingPushTests {
         let destination = Push(shape: Shape<2>([3, 4]), into: buffer)
         let region = destination.shifted(by: [1, 1], shape: Shape([2, 2]))
         let source = Pull(shape: region.shape) { $0[0] * 10 + $0[1] + 1 }
-        await region.drain(from: source, using: Seq.self)
+        region.drain(from: source, using: .sequential())
 
         #expect(Array(buffer) == [0, 0, 0, 0, 0, 1, 2, 0, 0, 11, 12, 0])
     }
 
-    @Test func rankOneShiftedUsesOffsetAndCount() async {
+    @Test func rankOneShiftedUsesOffsetAndCount() {
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 5)
         buffer.initialize(repeating: 0)
         defer {
@@ -43,12 +43,12 @@ struct IndexingPushTests {
         }
 
         let sink = Push(into: buffer).shifted(by: 2, count: 3)
-        await sink.drain(from: Pull(from: [7, 8, 9]), using: Seq.self)
+        sink.drain(from: Pull(from: [7, 8, 9]), using: .sequential())
 
         #expect(Array(buffer) == [0, 0, 7, 8, 9])
     }
 
-    @Test func splitCreatesDisjointAxisViews() async {
+    @Test func splitCreatesDisjointAxisViews() {
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 6)
         buffer.initialize(repeating: 0)
         defer {
@@ -60,13 +60,13 @@ struct IndexingPushTests {
         let parts = destination.split(along: 1, at: 1)
         let lowerSource = Pull(shape: parts.lower.shape) { $0[0] * 10 + 10 }
         let upperSource = Pull(shape: parts.upper.shape) { $0[0] * 2 + $0[1] + 1 }
-        await parts.lower.drain(from: lowerSource, using: Seq.self)
-        await parts.upper.drain(from: upperSource, using: Seq.self)
+        parts.lower.drain(from: lowerSource, using: .sequential())
+        parts.upper.drain(from: upperSource, using: .sequential())
 
         #expect(Array(buffer) == [10, 1, 2, 20, 3, 4])
     }
 
-    @Test func rankOneSplitUsesAxisZero() async {
+    @Test func rankOneSplitUsesAxisZero() {
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 5)
         buffer.initialize(repeating: 0)
         defer {
@@ -75,13 +75,13 @@ struct IndexingPushTests {
         }
 
         let (left, right) = Push(into: buffer).split(at: 2)
-        await left.drain(from: Pull(from: [1, 2]), using: Seq.self)
-        await right.drain(from: Pull(from: [3, 4, 5]), using: Seq.self)
+        left.drain(from: Pull(from: [1, 2]), using: .sequential())
+        right.drain(from: Pull(from: [3, 4, 5]), using: .sequential())
 
         #expect(Array(buffer) == [1, 2, 3, 4, 5])
     }
 
-    @Test func pushConcatRoutesAlongSelectedAxis() async {
+    @Test func pushConcatRoutesAlongSelectedAxis() {
         let leading = UnsafeMutableBufferPointer<Int>.allocate(capacity: 2)
         let trailing = UnsafeMutableBufferPointer<Int>.allocate(capacity: 4)
         leading.initialize(repeating: 0)
@@ -97,13 +97,13 @@ struct IndexingPushTests {
         let b = Push(shape: Shape<2>([2, 2]), into: trailing)
         let sink = concat(a, b, along: 1)
         let source = Pull(shape: sink.shape) { $0[0] * 10 + $0[1] }
-        await sink.drain(from: source, using: Seq.self)
+        sink.drain(from: source, using: .sequential())
 
         #expect(Array(leading) == [0, 10])
         #expect(Array(trailing) == [1, 2, 11, 12])
     }
 
-    @Test func rankOnePushConcatUsesAxisZero() async {
+    @Test func rankOnePushConcatUsesAxisZero() {
         let first = UnsafeMutableBufferPointer<Int>.allocate(capacity: 2)
         let second = UnsafeMutableBufferPointer<Int>.allocate(capacity: 3)
         first.initialize(repeating: 0)
@@ -116,7 +116,7 @@ struct IndexingPushTests {
         }
 
         let sink = concat(Push(into: first), Push(into: second))
-        await sink.drain(from: Pull(from: [1, 2, 3, 4, 5]), using: Seq.self)
+        sink.drain(from: Pull(from: [1, 2, 3, 4, 5]), using: .sequential())
 
         #expect(Array(first) == [1, 2])
         #expect(Array(second) == [3, 4, 5])

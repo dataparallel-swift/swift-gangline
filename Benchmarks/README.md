@@ -40,13 +40,14 @@ to the active logical processor count, task-returned versus scratch-written
 partials, and generated versus buffer-backed input with and without a `Pull`
 view. The full suite includes a reduction-size sweep to locate the crossover
 between a serial fold and one core-count task group. Task-boundary code-generation
-probes compare a direct `Par.parallelFor` body with the same hand-written task
+probes compare a direct `Par<Never>.parallelFor` body with the same hand-written task
 group, plain element and index closures, a `Pull` constructed before versus
 inside each child, flattened closure chains, mapped `Pull` chains, and a
 range-body dispatch. These distinguish task-launch cost from indirect calls in
-the backend and lazy pipeline. The generic helpers require
-`Backend.Failure == Never`, preserving the nonthrowing terminal overload used by
-both included backends.
+the backend and lazy pipeline. The generic helpers constrain both the body and
+execution failures to `Never` and offer synchronous and asynchronous forms.
+Concrete and generic Seq comparisons both use the synchronous capability, so
+they do not conflate generic specialization with the inherited async bridge.
 
 See the [reduction baseline](../docs/REDUCTION-BENCHMARKS.md) for a recorded
 full-size run and its limitations, and the

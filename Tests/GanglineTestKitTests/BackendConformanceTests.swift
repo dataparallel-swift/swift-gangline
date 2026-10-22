@@ -18,10 +18,10 @@ import GanglineTestKit
 import Synchronization
 import Testing
 
-private enum OutOfRangeBackend: Backend {
-    typealias Failure = Never
+private struct OutOfRangeBackend: Backend {
+    typealias Errors = CombinedErrors<ConformanceBodyFailure, Never>
 
-    static func parallelFor<let Rank: Int, BodyFailure: Error>(
+    static func parallelFor<let Rank: Int>(
         _: Shape<Rank>,
         with _: borrowing Void,
         _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
@@ -34,10 +34,10 @@ private enum OutOfRangeBackend: Backend {
     }
 }
 
-private enum DuplicateAfterFailureBackend: Backend {
-    typealias Failure = Never
+private struct DuplicateAfterFailureBackend: Backend {
+    typealias Errors = CombinedErrors<ConformanceBodyFailure, Never>
 
-    static func parallelFor<let Rank: Int, BodyFailure: Error>(
+    static func parallelFor<let Rank: Int>(
         _ shape: Shape<Rank>,
         with _: borrowing Void,
         _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
@@ -55,12 +55,12 @@ private enum DuplicateAfterFailureBackend: Backend {
     }
 }
 
-private enum OmittingAfterFailureBackend: Backend {
-    typealias Failure = Never
+private struct OmittingAfterFailureBackend: Backend {
+    typealias Errors = CombinedErrors<ConformanceBodyFailure, Never>
 
     static let observedOmission = Atomic(false)
 
-    static func parallelFor<let Rank: Int, BodyFailure: Error>(
+    static func parallelFor<let Rank: Int>(
         _ shape: Shape<Rank>,
         with _: borrowing Void,
         _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
@@ -83,10 +83,10 @@ private enum FixtureFailure: Error, Equatable, Sendable {
     case unexpected
 }
 
-private enum MisclassifyingBackend: Backend {
-    typealias Failure = FixtureFailure
+private struct MisclassifyingBackend: Backend {
+    typealias Errors = CombinedErrors<ConformanceBodyFailure, FixtureFailure>
 
-    static func parallelFor<let Rank: Int, BodyFailure: Error>(
+    static func parallelFor<let Rank: Int>(
         _ shape: Shape<Rank>,
         with _: borrowing Void,
         _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
@@ -101,8 +101,8 @@ private enum MisclassifyingBackend: Backend {
     }
 }
 
-private enum FailureFixtureBackend: Backend {
-    typealias Failure = FixtureFailure
+private struct FailureFixtureBackend: Backend {
+    typealias Errors = CombinedErrors<ConformanceBodyFailure, FixtureFailure>
 
     enum Context: Sendable {
         case classification
@@ -141,7 +141,7 @@ private enum FailureFixtureBackend: Backend {
         }
     }
 
-    static func parallelFor<let Rank: Int, BodyFailure: Error>(
+    static func parallelFor<let Rank: Int>(
         _ shape: Shape<Rank>,
         with context: borrowing Context,
         _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
@@ -174,12 +174,12 @@ private enum FailureFixtureBackend: Backend {
     }
 }
 
-private enum RankRecordingBackend: Backend {
-    typealias Failure = Never
+private struct RankRecordingBackend: Backend {
+    typealias Errors = CombinedErrors<ConformanceBodyFailure, Never>
 
     static let observedRanks = Atomic(UInt64(0))
 
-    static func parallelFor<let Rank: Int, BodyFailure: Error>(
+    static func parallelFor<let Rank: Int>(
         _ shape: Shape<Rank>,
         with _: borrowing Void,
         _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
@@ -225,7 +225,7 @@ struct BackendConformanceTests {
     )
     func referenceSequential(test: BackendConformanceCase) async {
         await test.check(
-            ReferenceSequentialBackend<Never>.self,
+            ReferenceSequentialBackend<ConformanceBodyFailure>(),
             configuration: conformanceConfiguration
         )
     }
@@ -236,7 +236,7 @@ struct BackendConformanceTests {
     )
     func referenceTaskGroup(test: BackendConformanceCase) async {
         await test.check(
-            ReferenceTaskGroupBackend.self,
+            ReferenceTaskGroupBackend<ConformanceBodyFailure>(),
             configuration: conformanceConfiguration
         )
     }
@@ -255,7 +255,7 @@ struct BackendConformanceTests {
             .partialProgress
         }
         await test.check(
-            FailureFixtureBackend.self,
+            FailureFixtureBackend(),
             fixture: BackendFailureConformanceFixture(
                 context: context,
                 expectedFailure: FixtureFailure.expected
@@ -268,7 +268,7 @@ struct BackendConformanceTests {
         RankRecordingBackend.observedRanks.store(0, ordering: .relaxed)
 
         await BackendConformanceCase.exactVisits.check(
-            RankRecordingBackend.self,
+            RankRecordingBackend(),
             configuration: conformanceConfiguration
         )
 
@@ -277,7 +277,7 @@ struct BackendConformanceTests {
 
     @Test func exactVisitsDetectsAndShrinksAnOutOfRangeBackend() async throws {
         let failure = try #require(await evaluateExactVisitConformance(
-            OutOfRangeBackend.self,
+            OutOfRangeBackend(),
             context: (),
             configuration: conformanceConfiguration
         ))
@@ -288,7 +288,7 @@ struct BackendConformanceTests {
 
     @Test func bodyFailureDetectsDuplicateVisits() async throws {
         let failure = try #require(await evaluateBodyFailureConformance(
-            DuplicateAfterFailureBackend.self,
+            DuplicateAfterFailureBackend(),
             context: (),
             configuration: conformanceConfiguration
         ))
@@ -300,7 +300,7 @@ struct BackendConformanceTests {
         OmittingAfterFailureBackend.observedOmission.store(false, ordering: .relaxed)
 
         let failure = await evaluateBodyFailureConformance(
-            OmittingAfterFailureBackend.self,
+            OmittingAfterFailureBackend(),
             context: (),
             configuration: conformanceConfiguration
         )
@@ -312,7 +312,7 @@ struct BackendConformanceTests {
 
     @Test func bodyFailureDetectsMisclassifiedErrors() async throws {
         let failure = try #require(await evaluateBodyFailureConformance(
-            MisclassifyingBackend.self,
+            MisclassifyingBackend(),
             context: (),
             configuration: conformanceConfiguration
         ))
@@ -323,7 +323,7 @@ struct BackendConformanceTests {
     @Test func backendFailureFixtureRejectsUnexpectedFailure() async throws {
         let failure = try #require(await evaluateBackendFailureConformance(
             .classification,
-            FailureFixtureBackend.self,
+            FailureFixtureBackend(),
             fixture: BackendFailureConformanceFixture(
                 context: .classification,
                 expectedFailure: FixtureFailure.unexpected
@@ -337,7 +337,7 @@ struct BackendConformanceTests {
     @Test func racedFailureAlsoAcceptsTheBodyOrigin() async {
         let failure = await evaluateBackendFailureConformance(
             .racedWithBodyFailure,
-            FailureFixtureBackend.self,
+            FailureFixtureBackend(),
             fixture: BackendFailureConformanceFixture(
                 context: .raceBodyWins,
                 expectedFailure: FixtureFailure.expected

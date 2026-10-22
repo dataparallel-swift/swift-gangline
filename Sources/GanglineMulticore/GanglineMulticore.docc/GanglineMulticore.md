@@ -9,14 +9,14 @@ submits one structured child task per chunk. It is a standard-library multicore
 backend for synchronous, CPU-bound work; it does not own a dedicated thread
 pool.
 
-Use ``Par/Context`` to bound the number of submitted child tasks. The default
+Use ``MulticoreContext`` to bound the number of submitted child tasks. The default
 targets eight chunks per active logical processor so the global executor can
 balance bodies whose cost varies by index.
 
 @Snippet(path: "MulticoreExecution", slice: "multicoreExecution")
 
 `Par` cannot fail independently of the indexed body and therefore has
-`Failure == Never`. It deliberately ignores task cancellation. When a body
+`BackendFailure == Never`. It deliberately ignores task cancellation. When a body
 throws, the remainder of that chunk is skipped, other submitted chunks are
 allowed to finish, and one body failure is selected nondeterministically after
 the full completion barrier.
@@ -30,4 +30,4 @@ the full completion barrier.
 ### Multicore Execution
 
 - ``Par``
-- ``Par/Context``
+- ``MulticoreContext``

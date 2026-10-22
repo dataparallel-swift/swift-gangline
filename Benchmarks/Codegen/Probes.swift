@@ -14,6 +14,7 @@
 
 import Gangline
 import GanglineCodegenFixtures
+import GanglineSequential
 
 @_cdecl("gangline_codegen_index_visible")
 public func visibleIndexSum(_ first: Int, _ second: Int) -> Int {
@@ -43,4 +44,12 @@ public func visiblePipeline(_ offset: Int) -> Double {
 public func opaquePipeline(_ offset: Int) -> Double {
     let index: Index<1> = [offset]
     return makeOpaqueCodegenPipeline().produce(at: index)
+}
+
+@_cdecl("gangline_codegen_sync_terminal")
+public func visibleSynchronousTerminal(_ output: UnsafeMutablePointer<Double>, _ count: Int) {
+    let source = Pull(shape: Shape<1>([count])) { index in Double(index[0]) }
+        .map { $0 * 2 }
+        .map { $0 + 1 }
+    source.drain(into: UnsafeMutableBufferPointer(start: output, count: count), using: .sequential())
 }

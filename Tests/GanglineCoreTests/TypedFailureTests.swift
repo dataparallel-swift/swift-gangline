@@ -20,37 +20,51 @@ private enum SourceFailure: Error, Equatable, Sendable {
     case stopped(Int)
 }
 
-private enum BackendFailure: Error, Equatable, Sendable {
+private enum TestLaunchFailure: Error, Equatable, Sendable {
     case unavailable
 }
 
-private typealias TestBackend = ReferenceSequentialBackend<Never>
-private typealias FallibleTestBackend = ReferenceSequentialBackend<BackendFailure>
+private typealias TestBackend<E: Error> = ReferenceSequentialBackend<E>
+private typealias FallibleTestBackend = FailingBackend<CombinedErrors<SourceFailure, TestLaunchFailure>>
 
-private enum FailingBackend: Backend {
-    typealias Failure = BackendFailure
+private struct FailingContext: Sendable {
+    let shouldFail: Bool
+}
 
-    struct Context: Sendable {
-        let shouldFail: Bool
+private struct FailingBackend<P: ExecutionErrorPolicy>: Backend where P.BackendFailure == TestLaunchFailure {
+    typealias Errors = P
+
+    typealias Context = FailingContext
+
+    static var defaultContext: Context {
+        Context(shouldFail: true)
     }
 
-    static let defaultContext = Context(shouldFail: true)
-
-    static func parallelFor<let Rank: Int, BodyFailure: Error>(
+    static func parallelFor<let Rank: Int>(
         _ shape: Shape<Rank>,
         with context: borrowing Context,
         _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
-    ) async throws(ExecutionError<BodyFailure, BackendFailure>) {
+    ) async throws(P.Failure) {
         if context.shouldFail {
-            throw .backend(.unavailable)
+            throw P.backend(.unavailable)
         }
         for linear in 0 ..< shape.size {
             do {
                 try body(shape.delinearize(linear))
             } catch {
-                throw .body(error)
+                throw P.body(error)
             }
         }
+    }
+}
+
+private extension AsynchronousBackend {
+    static func failing<E: Error>() -> FailingBackend<CombinedErrors<E, TestLaunchFailure>> where Self == FailingBackend<CombinedErrors<E, TestLaunchFailure>> {
+        FailingBackend()
+    }
+
+    static func failing() -> FailingBackend<BackendErrors<TestLaunchFailure>> where Self == FailingBackend<BackendErrors<TestLaunchFailure>> {
+        FailingBackend()
     }
 }
 
@@ -89,7 +103,7 @@ struct TypedFailureTests {
         #expect(acceptsRank2Never(Push(shape: Shape([2, 2]), into: buffer)) == 4)
     }
 
-    @Test func throwingPullCanInitializeUninitializedBuffer() async throws {
+    @Test func throwingPullCanInitializeUninitializedBuffer() throws {
         let source = Pull<1, SourceFailure, Int>(shape: Shape([3])) { ix in
             ix[0] * 10
         }
@@ -102,13 +116,13 @@ struct TypedFailureTests {
             buffer.deallocate()
         }
 
-        try await source.drain(initializing: buffer, using: TestBackend.self)
+        try source.drain(initializing: buffer, using: TestBackend())
         initialized = true
 
         #expect(Array(buffer) == [0, 10, 20])
     }
 
-    @Test func initializingDrainPropagatesProducerFailure() async {
+    @Test func initializingDrainPropagatesProducerFailure() {
         let source = Pull<1, SourceFailure, Int>(shape: Shape([3])) {
             (ix: Index<1>) throws(SourceFailure) -> Int in
             if ix[0] == 1 {
@@ -122,8 +136,8 @@ struct TypedFailureTests {
             buffer.deallocate()
         }
 
-        await #expect(throws: SourceFailure.stopped(1)) {
-            try await source.drain(initializing: buffer, using: TestBackend.self)
+        #expect(throws: SourceFailure.stopped(1)) {
+            try source.drain(initializing: buffer, using: TestBackend())
         }
     }
 
@@ -142,8 +156,8 @@ struct TypedFailureTests {
             buffer.deallocate()
         }
 
-        await #expect(throws: ExecutionError<SourceFailure, BackendFailure>.body(.stopped(1))) {
-            try await source.drain(into: buffer, using: FallibleTestBackend.self)
+        await #expect(throws: ExecutionError<SourceFailure, TestLaunchFailure>.body(.stopped(1))) {
+            try await source.drain(into: buffer, using: FallibleTestBackend(), with: FailingContext(shouldFail: false))
         }
     }
 
@@ -156,8 +170,8 @@ struct TypedFailureTests {
             buffer.deallocate()
         }
 
-        await #expect(throws: ExecutionError<SourceFailure, BackendFailure>.backend(.unavailable)) {
-            try await source.drain(into: buffer, using: FailingBackend.self)
+        await #expect(throws: ExecutionError<SourceFailure, TestLaunchFailure>.backend(.unavailable)) {
+            try await source.drain(into: buffer, using: .failing())
         }
     }
 
@@ -172,8 +186,8 @@ struct TypedFailureTests {
 
         try await source.drain(
             into: buffer,
-            using: FailingBackend.self,
-            with: FailingBackend.Context(shouldFail: false)
+            using: .failing(),
+            with: FailingContext(shouldFail: false)
         )
 
         #expect(Array(buffer) == [1, 2])
@@ -191,8 +205,8 @@ struct TypedFailureTests {
 
         try await sink.drain(
             from: source,
-            using: FailingBackend.self,
-            with: FailingBackend.Context(shouldFail: false)
+            using: .failing(),
+            with: FailingContext(shouldFail: false)
         )
 
         #expect(Array(buffer) == [3, 4])
@@ -207,12 +221,12 @@ struct TypedFailureTests {
             buffer.deallocate()
         }
 
-        await #expect(throws: BackendFailure.unavailable) {
-            try await source.drain(into: buffer, using: FailingBackend.self)
+        await #expect(throws: TestLaunchFailure.unavailable) {
+            try await source.drain(into: buffer, using: .failing())
         }
     }
 
-    @Test func nonthrowingBodyAndBackendNeedNoTry() async {
+    @Test func nonthrowingBodyAndBackendNeedNoTry() {
         let source = Pull(shape: Shape([2])) { $0[0] + 1 }
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 2)
         buffer.initialize(repeating: 0)
@@ -221,12 +235,12 @@ struct TypedFailureTests {
             buffer.deallocate()
         }
 
-        await source.drain(into: buffer, using: TestBackend.self)
+        source.drain(into: buffer, using: TestBackend())
 
         #expect(Array(buffer) == [1, 2])
     }
 
-    @Test func explicitlyTypedPushCanInitializeUninitializedBuffer() async throws {
+    @Test func explicitlyTypedPushCanInitializeUninitializedBuffer() throws {
         let source = Pull<1, SourceFailure, Int>(shape: Shape([3])) { ix in
             ix[0] + 1
         }
@@ -240,7 +254,7 @@ struct TypedFailureTests {
         }
 
         let sink = Push<1, SourceFailure, Int>(initializing: buffer)
-        try await sink.drain(from: source, using: TestBackend.self)
+        try sink.drain(from: source, using: TestBackend())
         initialized = true
 
         #expect(Array(buffer) == [1, 2, 3])

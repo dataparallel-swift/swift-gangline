@@ -1,9 +1,37 @@
 # Local and CI Validation
 
 Noble Linux is authoritative for development and CI. Native macOS validation
-is supported too; documentation currently uses Xcode's DocC on macOS.
+is supported too. Documentation can be strictly checked with Linux DocC;
+the local HTML preview continues to use Xcode's DocC on macOS.
 
 ## Linux entry points
+
+For repeatable, logged checks, use:
+
+```console
+scripts/check-linux.sh tests codegen consumers docs
+scripts/check-linux.sh --swift 6.2.4 --log-dir .build/validation tests codegen
+scripts/check-linux.sh --configuration debug tests -- --filter ArrayTests
+scripts/check-linux.sh asan tsan
+scripts/check-linux.sh benchmarks
+```
+
+With no checks specified, `check-linux.sh` runs release tests with warnings as
+errors. It stops on failure. Output is both printed and saved, including stderr;
+logging preserves a failing command's status. `--log-dir` selects a host log
+root, with a toolchain subdirectory to avoid overwriting another compiler's logs.
+Default logs live under `.build/checks/TOOLCHAIN/logs/`. Names include the check
+and configuration; repeated identical checks replace their previous logs.
+
+`--scratch-root` selects a repository-relative root (default `.build/checks`).
+Each toolchain/check/configuration has its own directory. Sanitizers, consumers
+and docs use debug; codegen and benchmark smoke always use release. TSan
+serializes test scheduling
+to avoid unrelated overlap-probe timing failures, but backend work stays
+concurrent. Arguments after `--` are forwarded only to the `tests` check.
+Checks run sequentially; do not run concurrent invocations sharing scratch paths.
+
+The existing single-purpose scripts remain available:
 
 Run these from any working directory using the appropriate path to the script:
 
@@ -26,14 +54,58 @@ The common runner can also execute arbitrary commands in the same environment:
 scripts/run-linux.sh swift --version
 scripts/run-linux.sh scripts/test-consumers.sh
 scripts/run-linux.sh scripts/check-codegen.sh
-SWIFT_BUILD_CONFIGURATION=debug scripts/test-linux.sh --filter TransposeTests
-SWIFT_IMAGE=docker.io/library/swift:6.4.0-noble scripts/test-linux.sh
+scripts/run-linux.sh --configuration debug scripts/test-linux.sh --filter TransposeTests
+scripts/run-linux.sh --swift 6.4.0 --log .build/swift-6.4-tests.log scripts/test-linux.sh
 ```
 
 `SWIFT_IMAGE` selects a container image only; native Linux continues to use its
 installed compiler. To force a particular compiler on Linux, invoke Podman
 explicitly or select the installed toolchain. The Linux CI jobs already run
 inside pinned Noble images and call the scripts directly, without nested Podman.
+The `--swift` shorthand and `--image` option have the same container-only
+meaning. On native Linux, the check entry point derives its scratch/log key from
+the installed Swift version rather than from an unused container image setting.
+
+`run-linux.sh` also accepts `--scratch-path` and `--log`. Runner options must
+precede the command; command arguments are preserved verbatim. A relative log
+path is resolved from the repository root on the host, not inside the container.
+Existing environment-based invocations continue to work.
+
+## Strict documentation checks
+
+```console
+scripts/check-linux.sh docs
+scripts/check-linux.sh --swift 6.4.0 docs
+scripts/check-docs-linux.sh --help
+```
+
+The maintained check runs documentation snippet tests with warnings as errors,
+then emits fresh per-target symbol graphs and converts all five catalogs with
+DocC warnings as errors. Only each target's graph and extension graphs are fed
+to its converter; Core is supplied separately as an archive dependency. Matching
+compiler scratch state is cleared with graph output to prevent stale or missing
+graphs on repeated runs. This does not add swift-docc-plugin or any package
+dependency, merge archives, or start a server.
+
+The standard Noble Swift image includes DocC but not `snippet-extract`. On macOS,
+the check uses Xcode's standalone extractor before dispatching compilation and
+DocC conversion to Linux. No host Swift build/test/run is needed. An explicit
+`SNIPPET_EXTRACT` executable overrides extractor selection.
+
+On native Linux, install a compatible `snippet-extract` on PATH (or set
+`SNIPPET_EXTRACT`), or supply a freshly generated graph:
+
+```console
+scripts/extract-snippets.sh .build/snippets.symbols.json
+scripts/check-linux.sh --snippet-graph .build/snippets.symbols.json docs
+```
+
+Extraction itself requires that tool; the second command can consume a graph
+created on another machine. Keep it synchronized with the current `Snippets/`.
+`check-docs-linux.sh --snippet-graph PATH --output-dir PATH` also works as a
+standalone container-aware entry point. From macOS its output and supplied graph
+must be on the repository mount. The existing `build-docs.sh --serve` workflow
+is unchanged.
 
 ## Configuration and scratch paths
 

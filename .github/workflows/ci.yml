@@ -32,6 +32,8 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           scripts/preflight.sh
+      - name: Test validation scripts
+        run: scripts/tests/validation-scripts.sh
 
   linux:
     name: Linux / Swift ${{ matrix.swift }}

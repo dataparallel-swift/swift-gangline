@@ -49,6 +49,11 @@ func reductionFusion() -> [Double] {
         into: lastSlot.contramap { (sum: Int) in Double(sum) },
         scratch: scratch, using: .sequential()
     )
+    let middleSlot = scatter(into: destination, shape: Shape<0>([])) { _ in [1] }
+    source.reduceChunks(
+        0, +, into: middleSlot.contramap { (sum: Int) in Double(sum) },
+        scratch: scratch, chunkCount: 2, using: .sequential()
+    )
     return Array(result)
 }
 
@@ -56,5 +61,5 @@ func reductionFusion() -> [Double] {
 
 @Test
 func reductionFusionExample() {
-    #expect(reductionFusion() == [5, -1, 20])
+    #expect(reductionFusion() == [5, 20, 20])
 }

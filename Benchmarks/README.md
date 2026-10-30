@@ -20,6 +20,7 @@ List or select individual cases and override their timed sample count with:
 ```console
 scripts/run-benchmarks-macos.sh --list
 scripts/run-benchmarks-macos.sh --filter "mapped Pull" --samples 3
+scripts/run-benchmarks-linux.sh --filter "reduction chunks" --samples 31
 ```
 
 The Linux wrapper accepts the same arguments. It runs natively on Linux and

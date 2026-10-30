@@ -23,6 +23,203 @@ private enum ReductionFailure: Error, Equatable, Sendable {
     case output
 }
 
+@Suite("Chunk reduction")
+struct ChunkReductionTests {
+    @Test(arguments: [0, 1, 2, 3, 17, 129], [1, 2, 3, 8, 256])
+    func visitsOnceAndReusesScratch(count: Int, chunks: Int) async {
+        let visits = (0 ..< count).map { _ in ReductionVisit() }
+        let source = Pull(shape: Shape<2>([1, count])) { index in
+            visits[index[1]].count.wrappingAdd(1, ordering: .relaxed)
+            return index[1] + 1
+        }
+        let required = chunkReductionScratchCount(count, chunkCount: chunks)
+        let scratch = TestStorage(repeating: -1, count: required + 1)
+        let output = TestStorage(repeating: -1, count: 1)
+        for _ in 0 ..< 2 {
+            await source.reduceChunks(
+                10, +, into: output.view(shape: Shape<0>([])).sink,
+                scratch: scratch.view(shape: Shape([scratch.count])),
+                chunkCount: chunks, using: ReferenceTaskGroupBackend()
+            )
+            #expect(output[0] == 10 + count * (count + 1) / 2)
+        }
+        #expect(visits.allSatisfy { $0.count.load(ordering: .relaxed) == 2 })
+        #expect(scratch[required] == -1)
+        #expect(required == (count > 1 ? min(count, chunks) : 0))
+    }
+
+    @Test(arguments: [
+        (1, "(s,((((a,b),c),d),e))"),
+        (2, "((s,((a,b),c)),(d,e))"),
+        (3, "(((s,(a,b)),(c,d)),e)"),
+        (8, "(((((s,a),b),c),d),e)"),
+    ])
+    func fixedGrouping(chunks: Int, expected: String) {
+        let source = Pull(from: ["a", "b", "c", "d", "e"])
+        let scratch = TestStorage(repeating: "unused", count: chunkReductionScratchCount(5, chunkCount: chunks))
+        let output = TestStorage(repeating: "unset", count: 1)
+        let calls = Atomic(0)
+        source.reduceChunks(
+            "s", { lhs, rhs in
+                calls.wrappingAdd(1, ordering: .relaxed)
+                return "(\(lhs),\(rhs))"
+            }, into: output.view(shape: Shape<0>([])).sink,
+            scratch: scratch.view(shape: Shape([scratch.count])), chunkCount: chunks, using: .sequential()
+        )
+        #expect(output[0] == expected)
+        #expect(calls.load(ordering: .relaxed) == 5)
+    }
+
+    @Test func scalarAndEmptySinkFusion() {
+        let output = TestStorage(repeating: -1.0, count: 1)
+        let scratch = TestStorage(repeating: 0, count: 0).view(shape: Shape([0]))
+        let sink = output.view(shape: Shape<0>([])).sink.contramap { Double($0 as Int) / 2 }
+        fill(shape: Shape<0>([]), repeating: 6).reduceChunks(
+            4, +, into: sink, scratch: scratch, chunkCount: 4, using: .sequential()
+        )
+        #expect(output[0] == 5)
+        let calls = Atomic(0)
+        fill(shape: Shape<3>([2, 0, 4]), repeating: 99).reduceChunks(
+            8, { lhs, rhs in
+                calls.wrappingAdd(1, ordering: .relaxed)
+                return lhs + rhs
+            }, into: sink, scratch: scratch, chunkCount: 4, using: .sequential()
+        )
+        #expect(output[0] == 4)
+        #expect(calls.load(ordering: .relaxed) == 0)
+    }
+
+    @Test(arguments: [false, true])
+    func typedSourceAndCombineFailure(bodyFails: Bool) async throws {
+        let source = Pull<1, ReductionFailure, Int>(shape: Shape([17])) { index throws(ReductionFailure) in
+            if bodyFails, index[0] == 3 {
+                throw .combine(99)
+            }
+            return index[0] + 1
+        }
+        let scratch = TestStorage(repeating: 0, count: 4)
+        let output = TestStorage(repeating: -1, count: 1)
+        let sink = output.view(shape: Shape<0>([])).sink.setFailureType(to: ReductionFailure.self)
+        let combine: @Sendable (Int, Int) throws(ReductionFailure) -> Int = { lhs, rhs throws(ReductionFailure) in
+            if !bodyFails {
+                throw .combine(99)
+            }
+            return lhs + rhs
+        }
+        await #expect(throws: ReductionFailure.combine(99)) {
+            try await source.reduceChunks(
+                0, combine, into: sink, scratch: scratch.view(shape: Shape([4])),
+                chunkCount: 4, using: ReferenceTaskGroupBackend<ReductionFailure>()
+            )
+        }
+        #expect(output[0] == -1)
+        try Pull(from: Array(1 ... 17)).setFailureType(to: ReductionFailure.self).reduceChunks(
+            0, +, into: sink, scratch: scratch.view(shape: Shape([4])),
+            chunkCount: 4, using: .sequential()
+        )
+        #expect(output[0] == 153)
+    }
+
+    @Test(arguments: [1, 2])
+    func backendFailuresDoNotCommit(launch: Int) async {
+        let scratch = TestStorage(repeating: 0, count: 3)
+        let output = TestStorage(repeating: -1, count: 1)
+        let operation: () async throws(ReductionBackendFailure) -> Void = {
+            try await Pull(from: Array(1 ... 17)).reduceChunks(
+                10, +, into: output.view(shape: Shape<0>([])).sink,
+                scratch: scratch.view(shape: Shape([3])), chunkCount: 3,
+                using: .failing(), with: ReductionLaunchState(failAt: launch)
+            )
+        }
+        await #expect(throws: ReductionBackendFailure.launch(launch)) { try await operation() }
+        #expect(output[0] == -1)
+    }
+
+    @Test func finalCombineAndSinkFailures() {
+        let source = Pull(from: [1, 2, 3, 4]).setFailureType(to: ReductionFailure.self)
+        let scratch = TestStorage(repeating: 0, count: 2)
+        let output = TestStorage(repeating: -1, count: 1)
+        #expect(throws: ReductionFailure.combine(99)) {
+            try source.reduceChunks(
+                100, { lhs, rhs throws(ReductionFailure) in
+                    if lhs >= 100 {
+                        throw .combine(99)
+                    }
+                    return lhs + rhs
+                }, into: output.view(shape: Shape<0>([])).sink.setFailureType(to: ReductionFailure.self),
+                scratch: scratch.view(shape: Shape([2])), chunkCount: 2, using: .sequential()
+            )
+        }
+        #expect(output[0] == -1)
+        let sink = Push<0, ReductionFailure, Int>(shape: Shape([])) { _, _ throws(ReductionFailure) in
+            throw .output
+        }
+        #expect(throws: ReductionFailure.output) {
+            try source.reduceChunks(
+                0, +, into: sink, scratch: scratch.view(shape: Shape([2])), chunkCount: 2, using: .sequential()
+            )
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func preservesCombinedFailureOrigin(bodyFails: Bool) async {
+        let source = Pull<1, ReductionFailure, Int>(shape: Shape([3])) { _ throws(ReductionFailure) in
+            throw .combine(99)
+        }
+        let scratch = TestStorage(repeating: 0, count: 2)
+        let expected: ExecutionError<ReductionFailure, ReductionBackendFailure> = bodyFails
+            ? .body(.combine(99)) : .backend(.launch(1))
+        await #expect(throws: expected) {
+            try await source.reduceChunks(
+                0, +, into: discard(shape: Shape<0>([])).setFailureType(to: ReductionFailure.self),
+                scratch: scratch.view(shape: Shape([2])), chunkCount: 2,
+                using: .failing(), with: ReductionLaunchState(failAt: bodyFails ? .max : 1)
+            )
+        }
+    }
+
+    @Test func rejectsInvalidWorkspaceAndChunkCounts() async {
+        await #expect(processExitsWith: .failure) { _ = chunkReductionScratchCount(-1, chunkCount: 1) }
+        await #expect(processExitsWith: .failure) { _ = chunkReductionScratchCount(0, chunkCount: 0) }
+        await #expect(processExitsWith: .failure) {
+            Pull(from: [1, 2, 3]).reduceChunks(
+                0, +, into: discard(shape: Shape<0>([])),
+                scratch: TestStorage(repeating: 0, count: 1).view(shape: Shape([1])),
+                chunkCount: 2, using: .sequential()
+            )
+        }
+        #expect(chunkReductionScratchCount(Int.max, chunkCount: Int.max) == Int.max)
+    }
+
+    @Test func nontrivialFailureCleanupAndReuse() throws {
+        let lifetime = ReductionLifetime()
+        let initial = ReductionTrackedElement(10, lifetime: lifetime)
+        do {
+            let source = Pull<1, ReductionFailure, ReductionTrackedElement>(shape: Shape([17])) { index in
+                ReductionTrackedElement(index[0] + 1, lifetime: lifetime)
+            }
+            let scratch = TestStorage(repeating: initial, count: 4)
+            let output = TestStorage(repeating: initial, count: 1)
+            let sink = output.view(shape: Shape<0>([])).sink.setFailureType(to: ReductionFailure.self)
+            #expect(throws: ReductionFailure.combine(99)) {
+                try source.reduceChunks(
+                    initial, { _, _ throws(ReductionFailure) in throw .combine(99) },
+                    into: sink, scratch: scratch.view(shape: Shape([4])), chunkCount: 4, using: .sequential()
+                )
+            }
+            #expect(output[0] === initial)
+            try source.reduceChunks(
+                initial, { lhs, rhs in ReductionTrackedElement(lhs.value + rhs.value, lifetime: lifetime) },
+                into: sink, scratch: scratch.view(shape: Shape([4])), chunkCount: 4, using: .sequential()
+            )
+            #expect(output[0].value == 163)
+        }
+        withExtendedLifetime(initial) {
+            #expect(lifetime.constructions.load(ordering: .relaxed) == lifetime.destructions.load(ordering: .relaxed) + 1)
+        }
+    }
+}
+
 private enum ReductionBackendFailure: Error, Equatable, Sendable {
     case launch(Int)
 }

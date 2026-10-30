@@ -70,6 +70,31 @@ private struct PairColumns: Sendable {
 
 @Suite("Multicore tree reduction")
 struct MulticoreReductionTests {
+    @Test(arguments: [1, 3, 8, 2048])
+    func chunkedReductionWithCancellationAndUnboxedScratch(chunks: Int) async {
+        let result = await Task.detached {
+            withUnsafeCurrentTask { $0?.cancel() }
+            let shape = Shape<3>([5, 5, 41])
+            let source = Pull(shape: shape) { index in
+                Pair(x: shape.linearize(index) + 1, y: 1)
+            }
+            let scratch = PairColumns(
+                repeating: Pair(x: -1, y: -1),
+                count: chunkReductionScratchCount(shape.size, chunkCount: chunks)
+            )
+            let output = PairColumns(repeating: Pair(x: -1, y: -1), count: 1)
+            await source.reduceChunks(
+                Pair(x: 10, y: 20),
+                { lhs, rhs in Pair(x: lhs.x + rhs.x, y: lhs.y + rhs.y) },
+                into: output.view(shape: Shape<0>([])).sink,
+                scratch: scratch.view(shape: Shape([scratch.x.count])), chunkCount: chunks,
+                using: .parallel(), with: MulticoreContext(maximumTaskCount: 4)
+            )
+            return output.view(shape: Shape<0>([])).source.produce(at: [])
+        }.value
+        #expect(result == Pair(x: 10 + 1025 * 1026 / 2, y: 1045))
+    }
+
     @Test func reducesLargeOddInput() async {
         let count = 1025
         let source = Pull(shape: Shape([count])) { $0[0] + 1 }

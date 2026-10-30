@@ -430,6 +430,28 @@ private func runAllocatedTreeReduction<B: Backend>(
 }
 
 @inline(never)
+private func runChunkReduction<B: Backend>(
+    _ input: Buffer<Double>,
+    chunkCount: Int,
+    partials: Buffer<Double>,
+    output: Buffer<Double>,
+    using backend: B,
+    with context: B.Context
+) async -> Double where B.BodyFailure == Never, B.Failure == Never {
+    let source = Pull(shape: Shape<1>([input.value.count]), from: UnsafeBufferPointer(input.value))
+    let shape = Shape<1>([partials.value.count])
+    let scratch = MutableStorageView(
+        source: Pull(shape: shape, from: UnsafeBufferPointer(partials.value)),
+        sink: Push(shape: shape, into: partials.value)
+    )
+    await source.reduceChunks(
+        0, +, into: Push<0, Never, Double>(shape: Shape([]), into: output.value),
+        scratch: scratch, chunkCount: chunkCount, using: backend, with: context
+    )
+    return output.value[0]
+}
+
+@inline(never)
 private func runAllocatedTreeReduction<B: SynchronousBackend>(
     count: Int,
     using backend: B
@@ -925,6 +947,7 @@ private func makeBenchmarks(configuration: Configuration) -> [Benchmark] {
     let reductionParallelScratch = Buffer(repeating: 0.0, count: reductionScratchCount)
     let reductionParallelOutput = Buffer(repeating: 0.0, count: 1)
     let taskGroupPartials = Buffer(repeating: 0.0, count: min(count, eightTimesProcessorCount))
+    let chunkReductionOutput = Buffer(repeating: 0.0, count: 1)
     let reductionInput = Buffer(repeating: 0.0, count: count)
     for offset in reductionInput.value.indices {
         reductionInput.value[offset] = Double(offset + 1)
@@ -1035,6 +1058,41 @@ private func makeBenchmarks(configuration: Configuration) -> [Benchmark] {
     )
 
     for taskCount in taskCounts {
+        benchmarks.append(
+            Benchmark(
+                name: "reduction chunks / library buffer / \(taskCount) tasks",
+                elementCount: count,
+                expected: expectedReduction
+            ) {
+                await runChunkReduction(
+                    reductionInput, chunkCount: taskCount,
+                    partials: taskGroupPartials, output: chunkReductionOutput,
+                    using: .parallel(), with: MulticoreContext(maximumTaskCount: taskCount)
+                )
+            }
+        )
+        benchmarks.append(
+            Benchmark(
+                name: "reduction chunks / hand-written buffer / \(taskCount) tasks",
+                elementCount: count,
+                expected: expectedReduction
+            ) {
+                await runTaskGroupBufferReduction(
+                    reductionInput, taskCount: taskCount, partials: taskGroupPartials
+                )
+            }
+        )
+        benchmarks.append(
+            Benchmark(
+                name: "reduction chunks / hand-written Pull / \(taskCount) tasks",
+                elementCount: count,
+                expected: expectedReduction
+            ) {
+                await runTaskGroupPullBufferReduction(
+                    reductionInput, taskCount: taskCount, partials: taskGroupPartials
+                )
+            }
+        )
         benchmarks.append(
             Benchmark(
                 name: "reduction / task group / \(taskCount) tasks",

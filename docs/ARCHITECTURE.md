@@ -115,8 +115,18 @@ prevent a pass from overwriting operands still being read, and initialized
 assignment leaves all slots destructible even after a partial failure. The
 completion barrier between passes publishes the preceding region. This simple
 O(n) layout deliberately favors transparent ordering and failure safety over
-scratch minimization. A chunked CPU reduction would have a different layout and
-grouping and is not an implicit optimization of this public algorithm.
+scratch minimization.
+
+Pull.reduceChunks and chunkReductionScratchCount instead reserve one initialized
+slot per nonempty contiguous chunk, except empty/singleton sources need none.
+Each backend body owns a sequential chunk fold and replaces only its own slot.
+The completion barrier publishes those partials before one ordered scalar fold
+reads them and commits to the sink. Scratch is O(k), and there are at most two
+launches. The local fold is directly inside the backend body to avoid introducing
+another erased producer boundary around the chunk loop. Explicit chunk count
+fixes grouping independently of the backend's task scheduling context; this is
+not an implicit optimization of the tree algorithm. Usage and storage/failure
+contracts live in the reduction guide.
 
 The initial result is captured directly under Element: Sendable; there is no
 unchecked seed-transfer wrapper. It is applied once in the final scalar body,

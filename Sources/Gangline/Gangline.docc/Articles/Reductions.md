@@ -1,4 +1,4 @@
-# Tree Reduction
+# Reductions
 
 Reduce a source with fixed grouping, reusable scratch, and a composable final sink.
 
@@ -53,6 +53,42 @@ The operation allocates no element buffers. It uses O(*n*) caller-provided
 scratch and O(log *n*) intermediate backend passes, plus the final scalar pass.
 It is a reference strategy, not an optimized serial fold or adaptive multicore
 implementation.
+
+### Contiguous Chunk Reduction
+
+Use `Pull.reduceChunks(_:_:into:scratch:chunkCount:using:with:)` for a CPU-oriented
+alternative to the portable tree. It makes one intermediate backend launch:
+each indexed body sequentially folds a contiguous, nonempty row-major chunk.
+The final scalar launch folds the partials in chunk order, starting with the
+initial result, and commits through the supplied sink.
+
+Request a positive `chunkCount`; at most `min(chunkCount, source.shape.size)`
+chunks are formed. Sizes differ by at most one, with earlier chunks receiving
+the extra elements. For five elements, two chunks and initial result `s`:
+
+```text
+combine(combine(s, combine(combine(a, b), c)), combine(d, e))
+```
+
+Changing the backend or its scheduling context does not change this grouping;
+changing `chunkCount` does. The initial result is used only in the final fold,
+not once per chunk. Empty and singleton inputs skip the intermediate pass and
+need no scratch, but still launch the scalar sink. This preserves the same
+operand order, failure origins, joined completion and sink-fusion behavior as
+the tree operation; the parenthesization differs.
+
+Use ``chunkReductionScratchCount(_:chunkCount:)`` to size initialized scratch.
+It requires O(*k*) slots for *k* nonempty chunks, instead of the tree's O(*n*)
+storage. Its final fold is O(*k*) sequential work. As with the tree, scratch
+values are replaced, not initialized, and remain destructible after failures.
+
+Chunk count is explicit rather than inferred from a generic backend. For
+uniform multicore work, roughly one or two chunks per active processor is a
+useful measurement starting point. A `MulticoreContext(maximumTaskCount:)`
+independently bounds task submissions: it can schedule multiple reduction
+chunks in one task. Neither value is a physical thread count. Measure small
+inputs as well: task submission can cost more than a serial fold. The library
+does not automatically select a cutoff or change algorithms behind `reduceTree`.
 
 ### Fuse The Final Commit
 

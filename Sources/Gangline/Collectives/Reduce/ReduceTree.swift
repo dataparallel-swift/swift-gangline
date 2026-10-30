@@ -66,7 +66,7 @@ public extension Pull where Element: Sendable {
         _ combining: @Sendable @escaping (Element, Element) throws(Failure) -> Element,
         into output: Push<0, Failure, Element>,
         scratch: MutableStorageView<1, Element>,
-        using backend: B,
+        using _: B,
         with context: B.Context = B.defaultContext
     ) async throws(B.Failure) where B.BodyFailure == Failure {
         let requiredScratchCount = treeReductionScratchCount(shape.size)
@@ -76,47 +76,49 @@ public extension Pull where Element: Sendable {
                 "received \(scratch.shape.size)"
         )
 
-        var current = flatten()
-        var currentCount = current.shape.size
+        var currentCount = shape.size
+        var inputOffset = 0
         var scratchOffset = 0
 
         // Each level writes a fresh region. A completed terminal publishes it
         // before the next pass reads it; all scratch slots stay initialized.
         while currentCount > 1 {
             let nextCount = currentCount / 2 + currentCount % 2
-            let input = current
             let inputCount = currentCount
-            let next = Pull<1, Failure, Element>(shape: Shape([nextCount])) {
-                (index: Index<1>) throws(Failure) -> Element in
+            let sourceOffset = inputOffset
+            let destinationOffset = scratchOffset
+            let isFirstLevel = scratchOffset == 0
+            try await B.parallelFor(Shape<1>([nextCount]), with: context) { index throws(Failure) in
                 let firstOffset = index[0] * 2
-                let first = try input.produce(at: [firstOffset])
-                guard firstOffset + 1 < inputCount else {
-                    return first
+                var value: Element
+                if isFirstLevel {
+                    value = try _produceLinear(at: firstOffset)
+                    if firstOffset + 1 < inputCount {
+                        value = try combining(value, _produceLinear(at: firstOffset + 1))
+                    }
+                } else {
+                    value = scratch.source.produce(at: [sourceOffset + firstOffset])
+                    if firstOffset + 1 < inputCount {
+                        value = try combining(value, scratch.source.produce(at: [sourceOffset + firstOffset + 1]))
+                    }
                 }
-                let second = try input.produce(at: [firstOffset + 1])
-                return try combining(first, second)
+                scratch.sink.consume(value, at: [destinationOffset + index[0]])
             }
-            let destination = scratch.sink
-                .shifted(by: scratchOffset, count: nextCount)
-                .setFailureType(to: Failure.self)
-            try await destination.drain(from: next, using: backend, with: context)
-
-            current = scratch.source
-                .slice(scratchOffset ..< scratchOffset + nextCount)
-                .setFailureType(to: Failure.self)
+            inputOffset = scratchOffset
             currentCount = nextCount
             scratchOffset += nextCount
         }
 
-        let finalInput = current
-        let hasResult = currentCount == 1
-        let result = Pull<0, Failure, Element>(shape: Shape([])) { _ throws(Failure) in
-            guard hasResult else {
-                return initialResult
+        let finalOffset = inputOffset
+        try await B.parallelFor(Shape<0>([]), with: context) { index throws(Failure) in
+            var result = initialResult
+            if shape.size > 1 {
+                result = try combining(result, scratch.source.produce(at: [finalOffset]))
+            } else if shape.size == 1 {
+                result = try combining(result, _produceLinear(at: 0))
             }
-            return try combining(initialResult, finalInput.produce(at: [0]))
+            try output.consume(result, at: index)
         }
-        try await output.drain(from: result, using: backend, with: context)
     }
 
     /// Synchronous execution using the selected backend.
@@ -128,7 +130,7 @@ public extension Pull where Element: Sendable {
         _ combining: @Sendable @escaping (Element, Element) throws(Failure) -> Element,
         into output: Push<0, Failure, Element>,
         scratch: MutableStorageView<1, Element>,
-        using backend: B,
+        using _: B,
         with context: B.Context = B.defaultContext
     ) throws(B.Failure) where B.BodyFailure == Failure {
         let requiredScratchCount = treeReductionScratchCount(shape.size)
@@ -138,46 +140,59 @@ public extension Pull where Element: Sendable {
                 "received \(scratch.shape.size)"
         )
 
-        var current = flatten()
-        var currentCount = current.shape.size
+        var currentCount = shape.size
+        var inputOffset = 0
         var scratchOffset = 0
 
         // Each level writes a fresh region. A completed terminal publishes it
         // before the next pass reads it; all scratch slots stay initialized.
         while currentCount > 1 {
             let nextCount = currentCount / 2 + currentCount % 2
-            let input = current
             let inputCount = currentCount
-            let next = Pull<1, Failure, Element>(shape: Shape([nextCount])) {
-                (index: Index<1>) throws(Failure) -> Element in
+            let sourceOffset = inputOffset
+            let destinationOffset = scratchOffset
+            let isFirstLevel = scratchOffset == 0
+            try B.parallelFor(Shape<1>([nextCount]), with: context) { index throws(Failure) in
                 let firstOffset = index[0] * 2
-                let first = try input.produce(at: [firstOffset])
-                guard firstOffset + 1 < inputCount else {
-                    return first
+                var value: Element
+                if isFirstLevel {
+                    value = try _produceLinear(at: firstOffset)
+                    if firstOffset + 1 < inputCount {
+                        value = try combining(value, _produceLinear(at: firstOffset + 1))
+                    }
+                } else {
+                    value = scratch.source.produce(at: [sourceOffset + firstOffset])
+                    if firstOffset + 1 < inputCount {
+                        value = try combining(value, scratch.source.produce(at: [sourceOffset + firstOffset + 1]))
+                    }
                 }
-                let second = try input.produce(at: [firstOffset + 1])
-                return try combining(first, second)
+                scratch.sink.consume(value, at: [destinationOffset + index[0]])
             }
-            let destination = scratch.sink
-                .shifted(by: scratchOffset, count: nextCount)
-                .setFailureType(to: Failure.self)
-            try destination.drain(from: next, using: backend, with: context)
-
-            current = scratch.source
-                .slice(scratchOffset ..< scratchOffset + nextCount)
-                .setFailureType(to: Failure.self)
+            inputOffset = scratchOffset
             currentCount = nextCount
             scratchOffset += nextCount
         }
 
-        let finalInput = current
-        let hasResult = currentCount == 1
-        let result = Pull<0, Failure, Element>(shape: Shape([])) { _ throws(Failure) in
-            guard hasResult else {
-                return initialResult
+        let finalOffset = inputOffset
+        try B.parallelFor(Shape<0>([]), with: context) { index throws(Failure) in
+            var result = initialResult
+            if shape.size > 1 {
+                result = try combining(result, scratch.source.produce(at: [finalOffset]))
+            } else if shape.size == 1 {
+                result = try combining(result, _produceLinear(at: 0))
             }
-            return try combining(initialResult, finalInput.produce(at: [0]))
+            try output.consume(result, at: index)
         }
-        try output.drain(from: result, using: backend, with: context)
+    }
+
+    @inlinable
+    internal func _produceLinear(at offset: Int) throws(Failure) -> Element {
+        // Collective loops supply an in-domain offset; avoid rank-one remainder work.
+        if Rank == 1 {
+            var index = Index<Rank>(repeating: 0)
+            index[0] = offset
+            return try produce(at: index)
+        }
+        return try produce(at: shape.delinearize(offset))
     }
 }

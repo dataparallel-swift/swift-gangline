@@ -72,3 +72,61 @@ closure chain. The chunk-body helper does not close the gap. This agrees with
 the historical [task-boundary fusion investigation](TASK-BOUNDARY-FUSION.md):
 an efficient chunked algorithm and propagation of concrete producer graphs
 across escaping task closures are separate concerns.
+
+## Public Chunk Reduction (2026-10-29)
+
+`Pull.reduceChunks` now exposes balanced contiguous chunk folds with explicit
+chunk count, reusable initialized O(k) scratch and a final scalar sink. It does
+not change `reduceTree`. The initial result is incorporated once in the final
+ordered fold, not once per chunk. The caller selects the strategy explicitly.
+The [reduction guide](../Sources/Gangline/Gangline.docc/Articles/Reductions.md)
+owns usage, grouping and failure contracts.
+
+### Reproduce
+
+```sh
+scripts/run-linux.sh --log .build/chunk-reduction-stock-benchmark.log \
+  --scratch-path .build/linux/chunk-reduction-benchmarks \
+  scripts/run-benchmarks-linux.sh --filter 'reduction chunks' --samples 31
+scripts/run-benchmarks-linux.sh --smoke --filter 'reduction chunks'
+```
+
+Linux AArch64 Noble, 16 active logical processors, release, 1,048,576
+preinitialized Double values, reused scratch, median of 31 samples. Each case
+checks the exact sum. The raw and Pull controls use one explicit TaskGroup and
+fold partials directly in the caller. The library uses Par for the intermediate
+pass and the final scalar sink, including that additional launch's overhead.
+The grouping differs around zero/first elements, which does not change this
+exactly representable input's sum. Case order is fixed, with per-case warmup;
+these are machine-local diagnostic medians, not portable thresholds.
+
+| Requested chunks | Stock 6.3.3 library | Raw TaskGroup | Pull TaskGroup |
+| ---: | ---: | ---: | ---: |
+| 1 | 3.019 | 0.532 | 1.368 |
+| 8 | 0.478 | 0.132 | 0.250 |
+| 16 | 0.461 | 0.137 | 0.264 |
+| 32 | 0.364 | 0.123 | 0.235 |
+| 128 | 0.423 | 0.200 | 0.277 |
+
+All values are ns/element. The maintained tree/Par/reused case separately
+reported 3.510 ns/element. That tree case generates its input rather than
+reading a buffer and uses its default context; it is an algorithm-level
+reference, not a controlled one-variable comparison. The chunk implementation
+is substantially faster, but **Par does not yet match hand-written throughput**.
+
+The 4,096-element smoke sweep passes all result checks but is launch dominated;
+more tasks are not uniformly better. Empty/singleton/uneven shapes, rank 0-3,
+single-use source visits, nonidentity initial results, exact grouping, typed
+source/combine/sink and backend failures, nontrivial cleanup, scratch reuse and
+cancellation are correctness-tested independently. Full release and targeted
+ASan/TSan runs pass on stock 6.3.3.
+
+### Orchestration Follow-Up
+
+The subsequent sibling-inspired rewrite removes intermediate source/sink
+reconstruction from tree passes and the chunk final pass. The
+[allocation investigation](REDUCTION-OPTIMIZATION.md) owns its newer measurements,
+source fingerprints, matched serial controls and full-program evidence. Earlier
+tables above predate this rewrite; do not use them as current orchestration
+measurements. Prepared Seq reductions now eliminate scaffolding allocations on
+6.2/6.3, but stored-producer and Par fusion remain separate performance questions.

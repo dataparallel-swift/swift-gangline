@@ -336,6 +336,19 @@ private func reduceWithTestStorage<let Rank: Int, Failure: Error, Element: Senda
 
 @Suite("Tree reduction")
 struct ReductionTests {
+    @Test(arguments: [Shape<3>([0, 2, 3]), Shape<3>([1, 1, 1]), Shape<3>([3, 3, 3])])
+    func directPassesPreserveHigherRankTraversal(shape: Shape<3>) async {
+        let visits = (0 ..< shape.size).map { _ in ReductionVisit() }
+        let source = Pull(shape: shape) { index in
+            let offset = shape.linearize(index)
+            visits[offset].count.wrappingAdd(1, ordering: .relaxed)
+            return offset + 1
+        }
+        let result = await reduceWithTestStorage(source, identity: 17, using: ReferenceTaskGroupBackend(), +)
+        #expect(result == 17 + shape.size * (shape.size + 1) / 2)
+        #expect(visits.allSatisfy { $0.count.load(ordering: .relaxed) == 1 })
+    }
+
     @Test func concurrentReductionVisitsEverySourceIndexOnce() async {
         let count = 129
         let visits = (0 ..< count).map { _ in ReductionVisit() }

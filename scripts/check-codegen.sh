@@ -30,6 +30,7 @@ else
 fi
 
 swiftc \
+  -swift-version 6 \
   -O \
   -parse-as-library \
   -emit-module \
@@ -40,6 +41,7 @@ swiftc \
   -emit-module-path "${FIXTURE_MODULE_PATH}"
 
 swiftc \
+  -swift-version 6 \
   -O \
   -parse-as-library \
   -emit-ir \
@@ -75,6 +77,8 @@ VISIBLE_PIPELINE_IR="$(
 OPAQUE_PIPELINE_IR="$(extract_function gangline_codegen_opaque_pipeline)"
 SYNC_TERMINAL_IR="$(extract_mangled_function visibleSynchronousTerminaly)"
 SYNC_ARRAY_IR="$(extract_mangled_function visibleSynchronousArrayy)"
+SYNC_CHUNKS_IR="$(extract_mangled_function visibleSynchronousChunkReduction)"
+SYNC_TREE_IR="$(extract_mangled_function visibleSynchronousTreeReduction)"
 
 [[ -n "${VISIBLE_INDEX_IR}" ]] || fail "visible Index probe marker is missing"
 [[ -n "${CROSS_MODULE_INDEX_IR}" ]] || fail "cross-module Index probe marker is missing"
@@ -83,6 +87,8 @@ SYNC_ARRAY_IR="$(extract_mangled_function visibleSynchronousArrayy)"
 [[ -n "${OPAQUE_PIPELINE_IR}" ]] || fail "opaque pipeline probe marker is missing"
 [[ -n "${SYNC_TERMINAL_IR}" ]] || fail "synchronous terminal implementation is missing"
 [[ -n "${SYNC_ARRAY_IR}" ]] || fail "synchronous Array implementation is missing"
+[[ -n "${SYNC_CHUNKS_IR}" ]] || fail "synchronous chunk reduction implementation is missing"
+[[ -n "${SYNC_TREE_IR}" ]] || fail "synchronous tree reduction implementation is missing"
 
 if ! grep -Eq 'define .*@gangline_codegen_index_visible\(i64[^,]*, i64' <<<"${VISIBLE_INDEX_IR}"; then
   fail "Index<2> did not lower to two scalar Int arguments"
@@ -139,10 +145,27 @@ fi
 ARRAY_ALLOCATIONS="$(grep -Ec 'call .*allocateBufferUninitialized' <<<"${ARRAY_IR}" || true)"
 [[ "${ARRAY_ALLOCATIONS}" == 1 ]] || fail "synchronous Array materialization must allocate only its final buffer"
 
+REDUCTION_NOTE='visible folds, no indirect calls or closure allocation'
+for reduction in "${SYNC_CHUNKS_IR}" "${SYNC_TREE_IR}"; do
+  if swiftc --version | grep -Eq 'Swift version 6\.4([. ]|$)'; then
+    # Swift 6.4 retains generic raw-buffer endpoint reabstraction thunks.
+    # Keep this compiler-specific ceiling visible rather than claiming fusion.
+    allocations="$(grep -Ec 'call .*@swift_allocObject' <<<"${reduction}" || true)"
+    [[ "${allocations}" -le 11 ]] || fail "Swift 6.4 reduction exceeded its known 11-closure allocation ceiling"
+    REDUCTION_NOTE='visible folds; Swift 6.4 retains endpoint thunks (at most 11 closure allocations per fixture)'
+  elif grep -Eq 'call [^@]* %[[:alnum:]_.]+\(|swift_allocObject|swift_slowAlloc|swift_retain|swift_release' <<<"${reduction}"; then
+    fail "synchronous reduction retained indirect calls, closure allocation or ownership overhead"
+  fi
+  if ! grep -Eq 'fadd double' <<<"${reduction}"; then
+    fail "synchronous reduction did not expose its scalar fold"
+  fi
+done
+
 printf 'codegen checks passed\n'
 printf '  Index<2>: scalarized in visible and opaque cross-module calls\n'
 printf '  visible pointwise pipeline: no indirect calls or closure allocation\n'
 printf '  synchronous terminal: visible output loop, no indirect calls or closure ownership overhead\n'
 printf '  synchronous Array: %s\n' "${ARRAY_NOTE}"
+printf '  synchronous reductions: %s\n' "${REDUCTION_NOTE}"
 printf '  opaque pointwise pipeline: %s indirect call(s), reported only\n' "${OPAQUE_INDIRECT_CALLS}"
 printf '  optimized IR: %s\n' "${IR_PATH}"

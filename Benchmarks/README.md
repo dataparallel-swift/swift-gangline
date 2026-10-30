@@ -50,6 +50,21 @@ execution failures to `Never` and offer synchronous and asynchronous forms.
 Concrete and generic Seq comparisons both use the synchronous capability, so
 they do not conflate generic specialization with the inherited async bridge.
 
+The `reduction chunks` group compares the public `reduceChunks` terminal with
+hand-written raw-buffer and Pull-backed TaskGroup folds at matching chunk/task
+counts. All three reuse initialized partial storage and read the same input
+buffer. Library timings include the scalar sink launch; hand-written controls
+combine their partials directly in the caller. A matching algorithm is not a
+guarantee of matching code generation: retain both controls when investigating
+the remaining producer-specialization gap. `--smoke` also checks launch-dominated
+small inputs; no machine-independent timing assertion is made.
+
+`--filter "reduction serial"` compares Seq chunk/tree terminals with exact-grouping
+raw-buffer controls and reused initialized scratch. These sources are statically
+visible at the terminal. Keep that distinct from runtime-selected stored Pulls
+in the sibling probe; see the
+[orchestration/allocation investigation](../docs/REDUCTION-OPTIMIZATION.md).
+
 See the [reduction baseline](../docs/REDUCTION-BENCHMARKS.md) for a recorded
 full-size run and its limitations, and the
 [task-boundary investigation](../docs/TASK-BOUNDARY-FUSION.md) for prior

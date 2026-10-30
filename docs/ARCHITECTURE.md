@@ -117,6 +117,11 @@ completion barrier between passes publishes the preceding region. This simple
 O(n) layout deliberately favors transparent ordering and failure safety over
 scratch minimization.
 
+Tree passes drive direct backend bodies over stable scratch endpoints and
+captured region offsets. Only the first level evaluates the original source;
+later levels read materialized scratch. Avoiding per-level Pull reconstruction
+does not change grouping, region layout or backend launch boundaries.
+
 Pull.reduceChunks and chunkReductionScratchCount instead reserve one initialized
 slot per nonempty contiguous chunk, except empty/singleton sources need none.
 Each backend body owns a sequential chunk fold and replaces only its own slot.
@@ -127,6 +132,13 @@ another erased producer boundary around the chunk loop. Explicit chunk count
 fixes grouping independently of the backend's task scheduling context; this is
 not an implicit optimization of the tree algorithm. Usage and storage/failure
 contracts live in the reduction guide.
+
+Final scalar bodies read/fold scratch and consume the supplied sink directly,
+without another intermediate source. Prepared Seq buffer cases eliminate
+scaffolding allocations on validated 6.2/6.3 toolchains; this is not an allocation
+guarantee for arbitrary closures/backends/toolchains. The
+[reduction investigation](REDUCTION-OPTIMIZATION.md) records that boundary and
+the separate 6.4 endpoint-thunk limitation.
 
 The initial result is captured directly under Element: Sendable; there is no
 unchecked seed-transfer wrapper. It is applied once in the final scalar body,

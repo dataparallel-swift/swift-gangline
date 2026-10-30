@@ -386,6 +386,80 @@ private func runTreeReduction<B: Backend>(
 }
 
 @inline(never)
+private func runSerialChunkReduction(
+    _ input: Buffer<Double>, partials: Buffer<Double>, output: Buffer<Double>, chunks: Int
+) -> Double {
+    let source = Pull(from: UnsafeBufferPointer(input.value))
+    let scratch = MutableStorageView(
+        source: Pull(from: UnsafeBufferPointer(partials.value)), sink: Push(into: partials.value)
+    )
+    source.reduceChunks(
+        0, +, into: Push<0, Never, Double>(shape: Shape([]), into: output.value),
+        scratch: scratch, chunkCount: chunks, using: .sequential()
+    )
+    return output.value[0]
+}
+
+@inline(never)
+private func runSerialChunkControl(_ input: Buffer<Double>, partials: Buffer<Double>, chunks: Int) -> Double {
+    let count = input.value.count
+    let chunkCount = min(count, chunks)
+    for chunk in 0 ..< chunkCount {
+        let bounds = chunkBounds(chunk: chunk, chunkCount: chunkCount, elementCount: count)
+        var partial = input.value[bounds.lowerBound]
+        for offset in bounds.lowerBound + 1 ..< bounds.upperBound {
+            partial += input.value[offset]
+        }
+        partials.value[chunk] = partial
+    }
+    var result = 0.0
+    for chunk in 0 ..< chunkCount {
+        result += partials.value[chunk]
+    }
+    return result
+}
+
+@inline(never)
+private func runSerialTreeReduction(
+    _ input: Buffer<Double>, scratch: Buffer<Double>, output: Buffer<Double>
+) -> Double {
+    let storage = MutableStorageView(
+        source: Pull(from: UnsafeBufferPointer(scratch.value)), sink: Push(into: scratch.value)
+    )
+    Pull(from: UnsafeBufferPointer(input.value)).reduceTree(
+        0, +, into: Push<0, Never, Double>(shape: Shape([]), into: output.value),
+        scratch: storage, using: .sequential()
+    )
+    return output.value[0]
+}
+
+@inline(never)
+private func runSerialTreeControl(_ input: Buffer<Double>, scratch: Buffer<Double>) -> Double {
+    let count = input.value.count
+    guard count > 1 else { return count == 0 ? 0 : 0 + input.value[0] }
+    var currentCount = count / 2 + count % 2
+    for index in 0 ..< currentCount {
+        let first = index * 2
+        scratch.value[index] = first + 1 < count ? input.value[first] + input.value[first + 1] : input.value[first]
+    }
+    var inputOffset = 0
+    var outputOffset = currentCount
+    while currentCount > 1 {
+        let nextCount = currentCount / 2 + currentCount % 2
+        for index in 0 ..< nextCount {
+            let first = index * 2
+            scratch.value[outputOffset + index] = first + 1 < currentCount
+                ? scratch.value[inputOffset + first] + scratch.value[inputOffset + first + 1]
+                : scratch.value[inputOffset + first]
+        }
+        inputOffset = outputOffset
+        outputOffset += nextCount
+        currentCount = nextCount
+    }
+    return 0 + scratch.value[inputOffset]
+}
+
+@inline(never)
 private func runTreeReduction<B: SynchronousBackend>(
     count: Int,
     scratch: UnsafeMutableBufferPointer<Double>,
@@ -957,6 +1031,18 @@ private func makeBenchmarks(configuration: Configuration) -> [Benchmark] {
     let expectedReduction = Double(count) * Double(count + 1) / 2
 
     var benchmarks = [
+        Benchmark(name: "reduction serial / chunks / library", elementCount: count, expected: expectedReduction) {
+            runSerialChunkReduction(reductionInput, partials: taskGroupPartials, output: chunkReductionOutput, chunks: processorCount)
+        },
+        Benchmark(name: "reduction serial / chunks / control", elementCount: count, expected: expectedReduction) {
+            runSerialChunkControl(reductionInput, partials: taskGroupPartials, chunks: processorCount)
+        },
+        Benchmark(name: "reduction serial / tree / library", elementCount: count, expected: expectedReduction) {
+            runSerialTreeReduction(reductionInput, scratch: reductionSequentialScratch, output: reductionSequentialOutput)
+        },
+        Benchmark(name: "reduction serial / tree / control", elementCount: count, expected: expectedReduction) {
+            runSerialTreeControl(reductionInput, scratch: reductionSequentialScratch)
+        },
         Benchmark(name: "direct loop / rank 1", elementCount: count, expected: expectedPointwise) {
             runDirect(directOutput.value)
         },

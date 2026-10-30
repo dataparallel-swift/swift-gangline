@@ -60,3 +60,28 @@ public func visibleSynchronousArray(_ count: Int) -> [Double] {
         .map { $0 + 1 }
     return Array(source, using: .sequential())
 }
+
+public func visibleSynchronousChunkReduction(
+    _ input: UnsafeBufferPointer<Double>,
+    _ workspace: UnsafeMutableBufferPointer<Double>,
+    _ output: UnsafeMutableBufferPointer<Double>,
+    chunks: Int
+) {
+    let storage = MutableStorageView(source: Pull(from: UnsafeBufferPointer(workspace)), sink: Push(into: workspace))
+    Pull(from: input).reduceChunks(
+        0, { $0 + $1 }, into: Push<0, Never, Double>(shape: Shape([]), into: output),
+        scratch: storage, chunkCount: chunks, using: .sequential()
+    )
+}
+
+public func visibleSynchronousTreeReduction(
+    _ input: UnsafeBufferPointer<Double>,
+    _ workspace: UnsafeMutableBufferPointer<Double>,
+    _ output: UnsafeMutableBufferPointer<Double>
+) {
+    let storage = MutableStorageView(source: Pull(from: UnsafeBufferPointer(workspace)), sink: Push(into: workspace))
+    Pull(from: input).reduceTree(
+        0, { $0 + $1 }, into: Push<0, Never, Double>(shape: Shape([]), into: output),
+        scratch: storage, using: .sequential()
+    )
+}

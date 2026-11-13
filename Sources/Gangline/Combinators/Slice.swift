@@ -20,6 +20,7 @@ public extension Pull {
     /// The origin and complete result shape must be within this source's shape.
     /// Each result index is translated by `origin` before producing this source.
     @inlinable
+    @inline(__always) // Keep the routed producer visible to the draining caller.
     func slice(from origin: Index<Rank>, shape resultShape: Shape<Rank>) -> Pull<Rank, Failure, Element> {
         for dimension in 0 ..< Rank {
             precondition(origin[dimension] >= 0, "slice origin must be non-negative")
@@ -47,6 +48,7 @@ public extension Pull where Rank == 1 {
     /// The resolved range must be within this source's extent. Partial ranges
     /// are resolved relative to `0 ..< shape.extent[0]`.
     @inlinable
+    @inline(__always)
     func slice<Bounds: RangeExpression>(
         _ bounds: Bounds
     ) -> Pull<1, Failure, Element> where Bounds.Bound == Int {
@@ -65,6 +67,7 @@ public extension Push {
     /// The offset and complete result shape must be within this sink's shape.
     /// Each result index is translated by `offset` before this sink consumes it.
     @inlinable
+    @inline(__always) // Keep the routed consumer visible to the draining caller.
     func shifted(by offset: Index<Rank>, shape resultShape: Shape<Rank>) -> Push<Rank, Failure, Element> {
         for dimension in 0 ..< Rank {
             precondition(offset[dimension] >= 0, "sink offset must be non-negative")
@@ -89,6 +92,7 @@ public extension Push {
 public extension Push where Rank == 1 {
     /// Returns a one-dimensional sink shifted by `offset` with `count` elements.
     @inlinable
+    @inline(__always)
     func shifted(by offset: Int, count: Int) -> Push<1, Failure, Element> {
         precondition(count >= 0, "shifted sink count must be non-negative")
         return shifted(by: Index([offset]), shape: Shape(count))

@@ -69,6 +69,27 @@ public func visibleSynchronousTerminal(_ output: UnsafeMutablePointer<Double>, _
     source.drain(into: UnsafeMutableBufferPointer(start: output, count: count), using: .sequential())
 }
 
+public func visibleSynchronousRouting(
+    _ input: UnsafeBufferPointer<Double>,
+    _ output: UnsafeMutableBufferPointer<Double>,
+    split: Int
+) {
+    let parts = Pull(from: input).slice(0 ..< input.count).split(at: split)
+    let sinks = Push(into: output).shifted(by: 0, count: output.count).split(at: split)
+    concat(sinks.left, sinks.right)
+        .drain(from: concat(parts.left, parts.right).map { $0 * 2 }, using: .sequential())
+}
+
+public func visibleSynchronousBroadcast(
+    _ row: UnsafeBufferPointer<Double>,
+    _ output: UnsafeMutableBufferPointer<Double>,
+    rows: Int
+) {
+    let shape = Shape(rows, row.count)
+    Push(shape: shape, into: output)
+        .drain(from: Pull(from: row).broadcast(to: shape).map { $0 * 2 }, using: .sequential())
+}
+
 public func visibleSynchronousArray(_ count: Int) -> [Double] {
     let source = Pull(shape: Shape(count)) { index in Double(index[0]) }
         .map { $0 * 2 }

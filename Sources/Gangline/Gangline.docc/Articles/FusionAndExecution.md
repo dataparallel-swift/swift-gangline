@@ -22,11 +22,24 @@ optimization property.
 
 The compiler normally needs to see pipeline construction, the terminal, and an
 inlinable backend witness in one specialization context to erase the composed
-closures. Keep performance-critical composition visible at the call site, or
-put a reusable public pipeline-building helper in an `@inlinable` function. An
-ordinary public function compiled in another module can return a `Pull` or
-`Push` correctly, but its stored closure chain remains opaque to the caller and
-may require indirect calls for each element.
+closures. Keep performance-critical composition visible at the call site.
+For reusable public pipeline-building helpers, `@inlinable` makes the body
+available to callers but does not guarantee inlining. Even a same-module
+initializer or computed property can remain out of line, hiding the stored
+closure chain and requiring indirect calls for each element. Targeted
+`@inline(__always)` annotations on small pipeline constructors can recover
+fusion; measure the result rather than annotating an entire computation.
+
+Prefer choosing buffers or scalar parameters at run time over choosing between
+already-built pipelines. A single drain of a runtime-selected `Pull` or `Push`
+can retain indirect calls. Draining inside each branch can instead expose each
+concrete composition to the optimizer.
+
+Capturing a storage owner, including `self`, does not inherently prevent
+fusion. Keep that ownership when it is needed for buffer lifetime; inspect
+constructor and getter visibility before removing captures. These conditions
+do not guarantee fusion across asynchronous task boundaries, which have
+additional compiler and backend constraints.
 
 Using `@inlinable` exposes a function body as part of a module's public binary
 interface. Apply it deliberately: declarations referenced by that body must

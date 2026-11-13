@@ -21,6 +21,7 @@ public extension Pull {
     /// equal its aligned result extent or be one; leading result axes and
     /// singleton source axes replicate values.
     @inlinable
+    @inline(__always) // Keep the routed producer visible to the draining caller.
     func broadcast<let ResultRank: Int>(
         to resultShape: Shape<ResultRank>
     ) -> Pull<ResultRank, Failure, Element> {

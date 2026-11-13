@@ -44,6 +44,7 @@ func concatenatedShape<let Rank: Int>(
 ///   on all other axes. Both the combined extent and the resulting shape's
 ///   element count must fit in `Int`.
 @inlinable
+@inline(__always) // Keep the routed producer visible to the draining caller.
 public func concat<let Rank: Int, Failure: Error, Element>(
     _ a: Pull<Rank, Failure, Element>,
     _ b: Pull<Rank, Failure, Element>,
@@ -65,6 +66,7 @@ public func concat<let Rank: Int, Failure: Error, Element>(
 ///
 /// - Precondition: The combined extent must fit in `Int`.
 @inlinable
+@inline(__always)
 public func concat<Failure: Error, Element>(
     _ a: Pull<1, Failure, Element>,
     _ b: Pull<1, Failure, Element>
@@ -81,6 +83,7 @@ public func concat<Failure: Error, Element>(
 ///   on all other axes. Both the combined extent and the resulting shape's
 ///   element count must fit in `Int`.
 @inlinable
+@inline(__always) // Keep the routed consumer visible to the draining caller.
 public func concat<let Rank: Int, Failure: Error, Element>(
     _ a: Push<Rank, Failure, Element>,
     _ b: Push<Rank, Failure, Element>,
@@ -103,6 +106,7 @@ public func concat<let Rank: Int, Failure: Error, Element>(
 ///
 /// - Precondition: The combined extent must fit in `Int`.
 @inlinable
+@inline(__always)
 public func concat<Failure: Error, Element>(
     _ a: Push<1, Failure, Element>,
     _ b: Push<1, Failure, Element>
@@ -116,6 +120,7 @@ public extension Pull {
     /// The result views are disjoint and together cover this source's full
     /// shape.
     @inlinable
+    @inline(__always)
     func split(
         along axis: Int,
         at position: Int
@@ -145,6 +150,7 @@ public extension Pull {
 public extension Pull where Rank == 1 {
     /// Splits this one-dimensional source at `position`.
     @inlinable
+    @inline(__always)
     func split(
         at position: Int
     ) -> (left: Pull<1, Failure, Element>, right: Pull<1, Failure, Element>) {
@@ -158,6 +164,7 @@ public extension Push {
     ///
     /// The result views are disjoint and together cover this sink's full shape.
     @inlinable
+    @inline(__always)
     func split(
         along axis: Int,
         at position: Int
@@ -187,6 +194,7 @@ public extension Push {
 public extension Push where Rank == 1 {
     /// Splits this one-dimensional sink at `position`.
     @inlinable
+    @inline(__always)
     func split(
         at position: Int
     ) -> (left: Push<1, Failure, Element>, right: Push<1, Failure, Element>) {

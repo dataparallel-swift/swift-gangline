@@ -23,58 +23,58 @@ private enum BroadcastFailure: Error, Equatable, Sendable {
 @Suite("Broadcast")
 struct BroadcastTests {
     @Test func expandsSingletonAxes() {
-        let source = Pull(shape: Shape<2>([2, 1])) {
+        let source = Pull(shape: Shape(2, 1)) {
             $0[0] * 10
         }
-        let result = source.broadcast(to: Shape([2, 3]))
+        let result = source.broadcast(to: Shape(2, 3))
 
-        #expect(result.shape == Shape<2>([2, 3]))
+        #expect(result.shape == Shape(2, 3))
         #expect(Array(result, using: .sequential()) == [0, 0, 0, 10, 10, 10])
     }
 
     @Test func addsLeadingAxes() {
         let vector = Pull(from: [10, 20, 30])
-        let result: Pull<2, Never, Int> = vector.broadcast(to: Shape([2, 3]))
+        let result: Pull<2, Never, Int> = vector.broadcast(to: Shape(2, 3))
 
         #expect(Array(result, using: .sequential()) == [10, 20, 30, 10, 20, 30])
     }
 
     @Test func reshapeThenBroadcastInsertsAnArbitraryAxis() {
-        let column = Pull(from: [10, 20, 30]).reshape(to: Shape([3, 1]))
-        let result = column.broadcast(to: Shape([3, 2]))
+        let column = Pull(from: [10, 20, 30]).reshape(to: Shape(3, 1))
+        let result = column.broadcast(to: Shape(3, 2))
 
         #expect(Array(result, using: .sequential()) == [10, 10, 20, 20, 30, 30])
     }
 
     @Test func broadcastsScalarsAndEmptyResults() {
-        let scalar = Pull(shape: Shape<0>([])) { _ in 7 }
-        let matrix: Pull<2, Never, Int> = scalar.broadcast(to: Shape([2, 2]))
-        let empty = Pull(from: [42]).broadcast(to: Shape([0]))
+        let scalar = Pull(shape: Shape()) { _ in 7 }
+        let matrix: Pull<2, Never, Int> = scalar.broadcast(to: Shape(2, 2))
+        let empty = Pull(from: [42]).broadcast(to: Shape(0))
 
         #expect(Array(matrix, using: .sequential()) == [7, 7, 7, 7])
         #expect(Array(empty, using: .sequential()).isEmpty)
     }
 
     @Test func preservesTypedFailures() {
-        let source = Pull<1, BroadcastFailure, Int>(shape: Shape([1])) {
+        let source = Pull<1, BroadcastFailure, Int>(shape: Shape(1)) {
             _ throws(BroadcastFailure) in throw .rejected
         }
         let result: Pull<2, BroadcastFailure, Int> =
-            source.broadcast(to: Shape([2, 3]))
+            source.broadcast(to: Shape(2, 3))
 
         #expect(throws: BroadcastFailure.rejected) {
-            try result.produce(at: [1, 2])
+            try result.produce(at: Index([1, 2]))
         }
     }
 
     @Test func validatesRankAndAlignedExtents() async {
         await #expect(processExitsWith: .failure) {
-            let source = Pull(shape: Shape<2>([2, 3])) { _ in 0 }
-            let _: Pull<1, Never, Int> = source.broadcast(to: Shape([3]))
+            let source = Pull(shape: Shape(2, 3)) { _ in 0 }
+            let _: Pull<1, Never, Int> = source.broadcast(to: Shape(3))
         }
         await #expect(processExitsWith: .failure) {
-            let source = Pull(shape: Shape<2>([2, 2])) { _ in 0 }
-            _ = source.broadcast(to: Shape([2, 3]))
+            let source = Pull(shape: Shape(2, 2)) { _ in 0 }
+            _ = source.broadcast(to: Shape(2, 3))
         }
     }
 }

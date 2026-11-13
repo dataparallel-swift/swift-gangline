@@ -36,16 +36,16 @@ struct RawTerminalTests {
             buffer.deallocate()
         }
 
-        let source = Pull(shape: Shape<2>([2, 2]), from: UnsafeBufferPointer(buffer))
+        let source = Pull(shape: Shape(2, 2), from: UnsafeBufferPointer(buffer))
 
-        #expect(source.shape == Shape<2>([2, 2]))
-        #expect(source.produce(at: [0, 0]) == 10)
-        #expect(source.produce(at: [0, 1]) == 11)
-        #expect(source.produce(at: [1, 0]) == 20)
-        #expect(source.produce(at: [1, 1]) == 21)
+        #expect(source.shape == Shape(2, 2))
+        #expect(source.produce(at: Index([0, 0])) == 10)
+        #expect(source.produce(at: Index([0, 1])) == 11)
+        #expect(source.produce(at: Index([1, 0])) == 20)
+        #expect(source.produce(at: Index([1, 1])) == 21)
 
         buffer[1] = 12
-        #expect(source.produce(at: [0, 1]) == 12)
+        #expect(source.produce(at: Index([0, 1])) == 12)
     }
 
     @Test func rankOnePullBufferInitializersInferAndPreserveFailure() throws {
@@ -65,12 +65,12 @@ struct RawTerminalTests {
         let typed: Pull<1, RawTerminalFailure, Int> = Pull(from: buffer)
 
         #expect(acceptsNever(inferred) == 3)
-        #expect(inferred.produce(at: [2]) == 7)
-        #expect(try typed.produce(at: [2]) == 7)
+        #expect(inferred.produce(at: Index([2])) == 7)
+        #expect(try typed.produce(at: Index([2])) == 7)
     }
 
     @Test func pullDrainIntoAssignsInitializedBuffer() {
-        let pull = Pull(shape: Shape<2>([2, 2])) { ix in
+        let pull = Pull(shape: Shape(2, 2)) { ix in
             ix[0] * 10 + ix[1]
         }
 
@@ -86,7 +86,7 @@ struct RawTerminalTests {
     }
 
     @Test func pullDrainInitializingInitializesUninitializedBuffer() {
-        let pull = Pull(shape: Shape([3])) { $0[0] + 3 }
+        let pull = Pull(shape: Shape(3)) { $0[0] + 3 }
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 3)
         var initialized = false
         defer {
@@ -102,7 +102,7 @@ struct RawTerminalTests {
     }
 
     @Test func pushDrainFromAssignsInitializedBuffer() {
-        let pull = Pull(shape: Shape<2>([2, 2])) { ix in
+        let pull = Pull(shape: Shape(2, 2)) { ix in
             ix[0] * 10 + ix[1]
         }
 
@@ -113,13 +113,13 @@ struct RawTerminalTests {
             buffer.deallocate()
         }
 
-        let sink = Push(shape: Shape<2>([2, 2]), into: buffer)
+        let sink = Push(shape: Shape(2, 2), into: buffer)
         sink.drain(from: pull, using: RawTerminalBackend())
         #expect(Array(buffer) == [0, 1, 10, 11])
     }
 
     @Test func pushInitializingSinkInitializesUninitializedBuffer() {
-        let pull = Pull(shape: Shape<2>([2, 2])) { ix in
+        let pull = Pull(shape: Shape(2, 2)) { ix in
             ix[0] * 10 + ix[1]
         }
 
@@ -132,7 +132,7 @@ struct RawTerminalTests {
             buffer.deallocate()
         }
 
-        let sink = Push(shape: Shape<2>([2, 2]), initializing: buffer)
+        let sink = Push(shape: Shape(2, 2), initializing: buffer)
         sink.drain(from: pull, using: RawTerminalBackend())
         initialized = true
         #expect(Array(buffer) == [0, 1, 10, 11])
@@ -147,7 +147,7 @@ struct RawTerminalTests {
                 buffer.deallocate()
             }
 
-            let pull = Pull(shape: Shape([3])) { $0[0] }
+            let pull = Pull(shape: Shape(3)) { $0[0] }
             pull.drain(into: buffer, using: RawTerminalBackend())
         }
 
@@ -157,7 +157,7 @@ struct RawTerminalTests {
                 buffer.deallocate()
             }
 
-            let pull = Pull(shape: Shape([3])) { $0[0] }
+            let pull = Pull(shape: Shape(3)) { $0[0] }
             pull.drain(initializing: buffer, using: RawTerminalBackend())
         }
     }
@@ -171,8 +171,8 @@ struct RawTerminalTests {
                 buffer.deallocate()
             }
 
-            let pull = Pull(shape: Shape([3])) { $0[0] }
-            let sink = Push(shape: Shape([2]), into: buffer)
+            let pull = Pull(shape: Shape(3)) { $0[0] }
+            let sink = Push(shape: Shape(2), into: buffer)
             sink.drain(from: pull, using: RawTerminalBackend())
         }
     }
@@ -186,7 +186,7 @@ struct RawTerminalTests {
                 buffer.deallocate()
             }
 
-            let _: Push<1, RawTerminalFailure, Int> = Push(shape: Shape([3]), into: buffer)
+            let _: Push<1, RawTerminalFailure, Int> = Push(shape: Shape(3), into: buffer)
         }
 
         await #expect(processExitsWith: .failure) {
@@ -195,7 +195,7 @@ struct RawTerminalTests {
                 buffer.deallocate()
             }
 
-            let _: Push<1, RawTerminalFailure, Int> = Push(shape: Shape([3]), initializing: buffer)
+            let _: Push<1, RawTerminalFailure, Int> = Push(shape: Shape(3), initializing: buffer)
         }
     }
 
@@ -208,7 +208,7 @@ struct RawTerminalTests {
                 buffer.deallocate()
             }
 
-            _ = Push(shape: Shape([3]), into: buffer)
+            _ = Push(shape: Shape(3), into: buffer)
         }
 
         await #expect(processExitsWith: .failure) {
@@ -217,7 +217,7 @@ struct RawTerminalTests {
                 buffer.deallocate()
             }
 
-            _ = Push(shape: Shape([3]), initializing: buffer)
+            _ = Push(shape: Shape(3), initializing: buffer)
         }
     }
 
@@ -231,7 +231,7 @@ struct RawTerminalTests {
             }
 
             let _: Pull<1, RawTerminalFailure, Int> = Pull(
-                shape: Shape([3]),
+                shape: Shape(3),
                 from: UnsafeBufferPointer(buffer)
             )
         }
@@ -244,7 +244,7 @@ struct RawTerminalTests {
                 buffer.deallocate()
             }
 
-            _ = Pull(shape: Shape([3]), from: UnsafeBufferPointer(buffer))
+            _ = Pull(shape: Shape(3), from: UnsafeBufferPointer(buffer))
         }
     }
 }

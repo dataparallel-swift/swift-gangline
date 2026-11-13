@@ -21,35 +21,35 @@ import Testing
 struct IndexingPullTests {
     @Test func gatherChangesRankAndRemainsLazy() {
         let mappings = Mutex(0)
-        let source = Pull(shape: Shape<2>([2, 3])) { index in
+        let source = Pull(shape: Shape(2, 3)) { index in
             index[0] * 10 + index[1]
         }
-        let gathered: Pull<1, Never, Int> = gather(source, shape: Shape([3])) { index in
+        let gathered: Pull<1, Never, Int> = gather(source, shape: Shape(3)) { index in
             mappings.withLock { $0 += 1 }
-            return [1, 2 - index[0]]
+            return Index(1, 2 - index[0])
         }
 
         #expect(mappings.withLock { $0 } == 0)
-        #expect(gathered.shape == Shape<1>([3]))
+        #expect(gathered.shape == Shape(3))
         #expect(Array(gathered, using: .sequential()) == [12, 11, 10])
         #expect(mappings.withLock { $0 } == 3)
     }
 
     @Test func rectangularSliceRebasesEveryDimension() {
-        let source = Pull(shape: Shape<2>([3, 4])) { index in
+        let source = Pull(shape: Shape(3, 4)) { index in
             index[0] * 10 + index[1]
         }
-        let sliced = source.slice(from: [1, 1], shape: Shape([2, 2]))
+        let sliced = source.slice(from: Index([1, 1]), shape: Shape(2, 2))
 
-        #expect(sliced.shape == Shape<2>([2, 2]))
+        #expect(sliced.shape == Shape(2, 2))
         #expect(Array(sliced, using: .sequential()) == [11, 12, 21, 22])
     }
 
     @Test func sliceSupportsScalarAndBoundaryEmptyViews() {
-        let scalar = Pull(shape: Shape<0>([])) { _ in 42 }
-            .slice(from: [], shape: Shape([]))
-        let empty = Pull(shape: Shape<2>([3, 4])) { _ in 1 }
-            .slice(from: [3, 4], shape: Shape([0, 0]))
+        let scalar = Pull(shape: Shape()) { _ in 42 }
+            .slice(from: Index([]), shape: Shape())
+        let empty = Pull(shape: Shape(3, 4)) { _ in 1 }
+            .slice(from: Index([3, 4]), shape: Shape(0, 0))
 
         #expect(Array(scalar, using: .sequential()) == [42])
         #expect(Array(empty, using: .sequential()).isEmpty)
@@ -64,35 +64,35 @@ struct IndexingPullTests {
     }
 
     @Test func concatRoutesAlongAnyAxis() {
-        let top = Pull(shape: Shape<2>([1, 2])) { $0[1] }
-        let bottom = Pull(shape: Shape<2>([2, 2])) { 10 + $0[0] * 10 + $0[1] }
+        let top = Pull(shape: Shape(1, 2)) { $0[1] }
+        let bottom = Pull(shape: Shape(2, 2)) { 10 + $0[0] * 10 + $0[1] }
         let rows = concat(top, bottom, along: 0)
 
-        let left = Pull(shape: Shape<2>([2, 1])) { $0[0] * 10 }
-        let right = Pull(shape: Shape<2>([2, 2])) { $0[0] * 10 + $0[1] + 1 }
+        let left = Pull(shape: Shape(2, 1)) { $0[0] * 10 }
+        let right = Pull(shape: Shape(2, 2)) { $0[0] * 10 + $0[1] + 1 }
         let columns = concat(left, right, along: 1)
 
-        #expect(rows.shape == Shape<2>([3, 2]))
+        #expect(rows.shape == Shape(3, 2))
         #expect(Array(rows, using: .sequential()) == [0, 1, 10, 11, 20, 21])
-        #expect(columns.shape == Shape<2>([2, 3]))
+        #expect(columns.shape == Shape(2, 3))
         #expect(Array(columns, using: .sequential()) == [0, 1, 2, 10, 11, 12])
     }
 
     @Test func rankOneConcatUsesAxisZero() {
         let result = concat(Pull(from: [1, 2]), Pull(from: [3, 4, 5]))
 
-        #expect(result.shape == Shape<1>([5]))
+        #expect(result.shape == Shape(5))
         #expect(Array(result, using: .sequential()) == [1, 2, 3, 4, 5])
     }
 
     @Test func splitCreatesDisjointAxisViews() {
-        let source = Pull(shape: Shape<2>([2, 3])) {
+        let source = Pull(shape: Shape(2, 3)) {
             $0[0] * 10 + $0[1]
         }
         let parts = source.split(along: 1, at: 1)
 
-        #expect(parts.lower.shape == Shape<2>([2, 1]))
-        #expect(parts.upper.shape == Shape<2>([2, 2]))
+        #expect(parts.lower.shape == Shape(2, 1))
+        #expect(parts.upper.shape == Shape(2, 2))
         #expect(Array(parts.lower, using: .sequential()) == [0, 10])
         #expect(Array(parts.upper, using: .sequential()) == [1, 2, 11, 12])
     }
@@ -106,12 +106,12 @@ struct IndexingPullTests {
 
     @Test func sliceValidatesItsRegion() async {
         await #expect(processExitsWith: .failure) {
-            let source = Pull(shape: Shape<2>([2, 3])) { _ in 0 }
-            _ = source.slice(from: [-1, 0], shape: Shape([1, 1]))
+            let source = Pull(shape: Shape(2, 3)) { _ in 0 }
+            _ = source.slice(from: Index([-1, 0]), shape: Shape(1, 1))
         }
         await #expect(processExitsWith: .failure) {
-            let source = Pull(shape: Shape<2>([2, 3])) { _ in 0 }
-            _ = source.slice(from: [1, 2], shape: Shape([2, 2]))
+            let source = Pull(shape: Shape(2, 3)) { _ in 0 }
+            _ = source.slice(from: Index([1, 2]), shape: Shape(2, 2))
         }
         await #expect(processExitsWith: .failure) {
             _ = Pull(from: [1, 2, 3]).slice(1 ..< 4)
@@ -120,29 +120,29 @@ struct IndexingPullTests {
 
     @Test func concatValidatesAxesExtentsAndOverflow() async {
         await #expect(processExitsWith: .failure) {
-            let a = Pull(shape: Shape<2>([2, 2])) { _ in 0 }
-            let b = Pull(shape: Shape<2>([3, 3])) { _ in 0 }
+            let a = Pull(shape: Shape(2, 2)) { _ in 0 }
+            let b = Pull(shape: Shape(3, 3)) { _ in 0 }
             _ = concat(a, b, along: 0)
         }
         await #expect(processExitsWith: .failure) {
-            let a = Pull(shape: Shape<2>([2, 2])) { _ in 0 }
-            let b = Pull(shape: Shape<2>([2, 2])) { _ in 0 }
+            let a = Pull(shape: Shape(2, 2)) { _ in 0 }
+            let b = Pull(shape: Shape(2, 2)) { _ in 0 }
             _ = concat(a, b, along: 2)
         }
         await #expect(processExitsWith: .failure) {
-            let a = Pull(shape: Shape<2>([Int.max, 0])) { _ in 0 }
-            let b = Pull(shape: Shape<2>([1, 0])) { _ in 0 }
+            let a = Pull(shape: Shape(Int.max, 0)) { _ in 0 }
+            let b = Pull(shape: Shape(1, 0)) { _ in 0 }
             _ = concat(a, b, along: 0)
         }
     }
 
     @Test func splitValidatesAxisAndPosition() async {
         await #expect(processExitsWith: .failure) {
-            let source = Pull(shape: Shape<2>([2, 3])) { _ in 0 }
+            let source = Pull(shape: Shape(2, 3)) { _ in 0 }
             _ = source.split(along: 2, at: 1)
         }
         await #expect(processExitsWith: .failure) {
-            let source = Pull(shape: Shape<2>([2, 3])) { _ in 0 }
+            let source = Pull(shape: Shape(2, 3)) { _ in 0 }
             _ = source.split(along: 1, at: 4)
         }
     }

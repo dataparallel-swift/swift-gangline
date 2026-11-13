@@ -23,7 +23,7 @@ private enum TransposeFailure: Error, Equatable, Sendable {
 @Suite("Transpose")
 struct TransposeTests {
     @Test func pullPermutesAxesAndPreservesFailure() throws {
-        let source = Pull<3, TransposeFailure, Int>(shape: Shape([2, 3, 4])) {
+        let source = Pull<3, TransposeFailure, Int>(shape: Shape(2, 3, 4)) {
             (index: Index<3>) throws(TransposeFailure) -> Int in
             guard index[0] != 1 || index[1] != 2 || index[2] != 3 else {
                 throw .rejected
@@ -32,19 +32,19 @@ struct TransposeTests {
         }
         let result = source.transposed(axes: [2, 0, 1])
 
-        #expect(result.shape == Shape<3>([4, 2, 3]))
-        #expect(try result.produce(at: [2, 1, 0]) == 102)
+        #expect(result.shape == Shape(4, 2, 3))
+        #expect(try result.produce(at: Index([2, 1, 0])) == 102)
         #expect(throws: TransposeFailure.rejected) {
-            try result.produce(at: [3, 1, 2])
+            try result.produce(at: Index([3, 1, 2]))
         }
     }
 
     @Test func matrixMemberAndFreeFormsTransposeSources() {
-        let matrix = Pull(shape: Shape<2>([2, 3])) {
+        let matrix = Pull(shape: Shape(2, 3)) {
             $0[0] * 10 + $0[1]
         }
 
-        #expect(matrix.transposed().shape == Shape<2>([3, 2]))
+        #expect(matrix.transposed().shape == Shape(3, 2))
         #expect(Array(matrix.transposed(), using: .sequential()) == [0, 10, 1, 11, 2, 12])
         #expect(Array(transpose(matrix), using: .sequential()) == [0, 10, 1, 11, 2, 12])
         #expect(
@@ -65,12 +65,12 @@ struct TransposeTests {
             freeBuffer.deallocate()
         }
 
-        let member = Push(shape: Shape<2>([2, 3]), into: memberBuffer).transposed()
+        let member = Push(shape: Shape(2, 3), into: memberBuffer).transposed()
         let free = transpose(
-            Push(shape: Shape<2>([2, 3]), into: freeBuffer),
+            Push(shape: Shape(2, 3), into: freeBuffer),
             axes: [1, 0]
         )
-        let source = Pull(shape: Shape<2>([3, 2])) {
+        let source = Pull(shape: Shape(3, 2)) {
             $0[0] * 10 + $0[1]
         }
         member.drain(from: source, using: .sequential())
@@ -81,20 +81,20 @@ struct TransposeTests {
     }
 
     @Test func scalarTransposeUsesTheEmptyPermutation() {
-        let scalar = Pull(shape: Shape<0>([])) { _ in 42 }
+        let scalar = Pull(shape: Shape()) { _ in 42 }
         let result = scalar.transposed(axes: [])
 
-        #expect(result.shape == Shape<0>([]))
-        #expect(result.produce(at: []) == 42)
+        #expect(result.shape == Shape())
+        #expect(result.produce(at: Index([])) == 42)
     }
 
     @Test func axesMustFormAPermutation() async {
         await #expect(processExitsWith: .failure) {
-            let source = Pull(shape: Shape<2>([2, 3])) { _ in 0 }
+            let source = Pull(shape: Shape(2, 3)) { _ in 0 }
             _ = source.transposed(axes: [0, 2])
         }
         await #expect(processExitsWith: .failure) {
-            let sink = Push<3, Never, Int>(shape: Shape([2, 3, 4])) { _, _ in }
+            let sink = Push<3, Never, Int>(shape: Shape(2, 3, 4)) { _, _ in }
             _ = sink.transposed(axes: [0, 0, 2])
         }
     }

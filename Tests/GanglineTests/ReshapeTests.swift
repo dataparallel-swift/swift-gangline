@@ -23,12 +23,12 @@ private enum ReshapeFailure: Error, Equatable, Sendable {
 @Suite("Reshape")
 struct ReshapeTests {
     @Test func pullReshapeChangesRankAndExtentsInRowMajorOrder() {
-        let source = Pull(shape: Shape<2>([2, 3])) { index in
+        let source = Pull(shape: Shape(2, 3)) { index in
             index[0] * 10 + index[1]
         }
-        let reshaped = source.reshape(to: Shape<3>([3, 1, 2]))
+        let reshaped = source.reshape(to: Shape(3, 1, 2))
 
-        #expect(reshaped.shape == Shape<3>([3, 1, 2]))
+        #expect(reshaped.shape == Shape(3, 1, 2))
         #expect(Array(reshaped, using: .sequential()) == [0, 1, 2, 10, 11, 12])
     }
 
@@ -40,24 +40,24 @@ struct ReshapeTests {
             buffer.deallocate()
         }
 
-        let destination = Push(shape: Shape<2>([2, 3]), into: buffer)
-        let sink = destination.reshape(to: Shape<3>([3, 1, 2]))
+        let destination = Push(shape: Shape(2, 3), into: buffer)
+        let sink = destination.reshape(to: Shape(3, 1, 2))
         let source = Pull(shape: sink.shape) { index in
             sink.shape.linearize(index) + 1
         }
         sink.drain(from: source, using: .sequential())
 
-        #expect(sink.shape == Shape<3>([3, 1, 2]))
+        #expect(sink.shape == Shape(3, 1, 2))
         #expect(Array(buffer) == [1, 2, 3, 4, 5, 6])
     }
 
     @Test func flattenReturnsRankOnePullAndPushViews() {
-        let source = Pull(shape: Shape<2>([2, 2])) { index in
+        let source = Pull(shape: Shape(2, 2)) { index in
             index[0] * 2 + index[1] + 1
         }
         let flattenedSource = source.flatten()
 
-        #expect(flattenedSource.shape == Shape<1>([4]))
+        #expect(flattenedSource.shape == Shape(4))
         #expect(Array(flattenedSource, using: .sequential()) == [1, 2, 3, 4])
 
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 4)
@@ -67,58 +67,58 @@ struct ReshapeTests {
             buffer.deallocate()
         }
 
-        let destination = Push(shape: Shape<2>([2, 2]), into: buffer)
+        let destination = Push(shape: Shape(2, 2), into: buffer)
         let flattenedSink = destination.flatten()
-        #expect(flattenedSink.shape == Shape<1>([4]))
+        #expect(flattenedSink.shape == Shape(4))
         flattenedSink.drain(from: Pull(from: [5, 6, 7, 8]), using: .sequential())
         #expect(Array(buffer) == [5, 6, 7, 8])
     }
 
     @Test func reshapeSupportsScalarAndEmptyShapes() {
-        let scalar = Pull(shape: Shape<0>([]), repeating: 42)
-            .reshape(to: Shape<2>([1, 1]))
-        let empty = Pull(shape: Shape<2>([2, 0]), repeating: 42)
-            .reshape(to: Shape<3>([0, 3, 4]))
+        let scalar = Pull(shape: Shape(), repeating: 42)
+            .reshape(to: Shape(1, 1))
+        let empty = Pull(shape: Shape(2, 0), repeating: 42)
+            .reshape(to: Shape(0, 3, 4))
 
         #expect(Array(scalar, using: .sequential()) == [42])
         #expect(Array(empty, using: .sequential()).isEmpty)
     }
 
     @Test func reshapePreservesPullAndPushFailures() {
-        let source = Pull<2, ReshapeFailure, Int>(shape: Shape([2, 2])) {
+        let source = Pull<2, ReshapeFailure, Int>(shape: Shape(2, 2)) {
             (index: Index<2>) throws(ReshapeFailure) -> Int in
             if index[0] == 1 && index[1] == 0 {
                 throw .rejected(2)
             }
             return 0
         }
-        let reshapedSource = source.reshape(to: Shape<1>([4]))
+        let reshapedSource = source.reshape(to: Shape(4))
 
         #expect(throws: ReshapeFailure.rejected(2)) {
-            try reshapedSource.produce(at: [2])
+            try reshapedSource.produce(at: Index([2]))
         }
 
-        let destination = Push<2, ReshapeFailure, Int>(shape: Shape([2, 2])) {
+        let destination = Push<2, ReshapeFailure, Int>(shape: Shape(2, 2)) {
             (index: Index<2>, _: Int) throws(ReshapeFailure) in
             if index[0] == 1 && index[1] == 0 {
                 throw .rejected(2)
             }
         }
-        let reshapedSink = destination.reshape(to: Shape<1>([4]))
+        let reshapedSink = destination.reshape(to: Shape(4))
 
         #expect(throws: ReshapeFailure.rejected(2)) {
-            try reshapedSink.consume(0, at: [2])
+            try reshapedSink.consume(0, at: Index([2]))
         }
     }
 
     @Test func reshapeRequiresEqualElementCounts() async {
         await #expect(processExitsWith: .failure) {
-            let source = Pull(shape: Shape<2>([2, 3])) { _ in 0 }
-            _ = source.reshape(to: Shape<1>([5]))
+            let source = Pull(shape: Shape(2, 3)) { _ in 0 }
+            _ = source.reshape(to: Shape(5))
         }
         await #expect(processExitsWith: .failure) {
-            let destination = Push<2, Never, Int>(shape: Shape([2, 3])) { _, _ in }
-            _ = destination.reshape(to: Shape<1>([5]))
+            let destination = Push<2, Never, Int>(shape: Shape(2, 3)) { _, _ in }
+            _ = destination.reshape(to: Shape(5))
         }
     }
 }

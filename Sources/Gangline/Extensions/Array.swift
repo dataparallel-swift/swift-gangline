@@ -34,7 +34,7 @@ public extension Array {
     /// context to select runtime backend state.
     ///
     /// ```swift
-    /// let pull = Pull(shape: Shape<2>([2, 3])) { ix in
+    /// let pull = Pull(shape: Shape(2, 3)) { ix in
     ///     ix[0] * 10 + ix[1]
     /// }
     /// let values = Array(pull, using: .sequential())

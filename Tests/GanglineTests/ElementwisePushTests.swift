@@ -155,7 +155,7 @@ struct ElementwisePushTests {
 
     @Test func chainedFanOutConsumesBranchesFromLeftToRight() {
         let events = Mutex<[String]>([])
-        let shape = Shape<1>([2])
+        let shape = Shape(2)
         let first = Push<1, Never, Int>(shape: shape) { _, value in
             events.withLock { $0.append("first \(value)") }
         }
@@ -177,24 +177,24 @@ struct ElementwisePushTests {
 
     @Test func multiInputCombinatorsRequireExactShapeEquality() async {
         await #expect(processExitsWith: .failure) {
-            let a = Push(shape: Shape<2>([2, 3])) { (_: Index<2>, _: Int) in }
-            let b = Push(shape: Shape<2>([3, 2])) { (_: Index<2>, _: Int) in }
+            let a = Push(shape: Shape(2, 3)) { (_: Index<2>, _: Int) in }
+            let b = Push(shape: Shape(3, 2)) { (_: Index<2>, _: Int) in }
             _ = a.alongside(b)
         }
         await #expect(processExitsWith: .failure) {
-            let a = Push(shape: Shape<2>([2, 3])) { (_: Index<2>, _: Int) in }
-            let b = Push(shape: Shape<2>([3, 2])) { (_: Index<2>, _: Int) in }
+            let a = Push(shape: Shape(2, 3)) { (_: Index<2>, _: Int) in }
+            let b = Push(shape: Shape(3, 2)) { (_: Index<2>, _: Int) in }
             _ = contrazip(a, b)
         }
         await #expect(processExitsWith: .failure) {
-            let source = Pull(shape: Shape<2>([2, 3])) { (_: Index<2>) in 1 }
-            let sink = Push(shape: Shape<2>([3, 2])) { (_: Index<2>, _: Int) in }
+            let source = Pull(shape: Shape(2, 3)) { (_: Index<2>) in 1 }
+            let sink = Push(shape: Shape(3, 2)) { (_: Index<2>, _: Int) in }
             _ = sink.contramap(with: source, +)
         }
         await #expect(processExitsWith: .failure) {
-            let a = Pull(shape: Shape<2>([2, 3])) { (_: Index<2>) in 1 }
-            let b = Pull(shape: Shape<2>([3, 2])) { (_: Index<2>) in 2 }
-            let sink = Push(shape: Shape<2>([2, 3])) { (_: Index<2>, _: Int) in }
+            let a = Pull(shape: Shape(2, 3)) { (_: Index<2>) in 1 }
+            let b = Pull(shape: Shape(3, 2)) { (_: Index<2>) in 2 }
+            let sink = Push(shape: Shape(2, 3)) { (_: Index<2>, _: Int) in }
             _ = sink.contramap(with: a, b) { input, x, y in input + x + y }
         }
     }

@@ -23,15 +23,15 @@ private enum DiscardFailure: Error, Sendable {
 @Suite("Discard")
 struct DiscardTests {
     @Test func freeDiscardBuildsANonthrowingSink() {
-        let sink: Push<1, Never, Int> = discard(shape: Shape([3]))
+        let sink: Push<1, Never, Int> = discard(shape: Shape(3))
         sink.drain(from: Pull(from: [1, 2, 3]), using: .sequential())
     }
 
     @Test func initializerPreservesAnExplicitFailureType() throws {
         let sink: Push<1, DiscardFailure, Int> =
-            Push(shape: Shape([1]), discarding: Int.self)
+            Push(shape: Shape(1), discarding: Int.self)
 
-        try sink.consume(42, at: [0])
+        try sink.consume(42, at: Index([0]))
     }
 
     @Test func contrazipCanDiscardOneComponent() {

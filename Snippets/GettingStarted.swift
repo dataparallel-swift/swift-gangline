@@ -19,7 +19,7 @@ import Testing
 // snippet.example
 
 func gettingStarted() -> [Int] {
-    let grid = Pull(shape: Shape<2>([2, 3])) { index in
+    let grid = Pull(shape: Shape(2, 3)) { index in
         index[0] * 10 + index[1]
     }
 

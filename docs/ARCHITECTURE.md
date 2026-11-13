@@ -22,6 +22,24 @@ MultiArray and fixed-size, reference-semantic MultiArrayBuffer. Neither upstream
 library depends on the other. Contiguous buffers and unboxed SoA storage use
 the same Gangline interface.
 
+## Index representation
+
+Index is a frozen, single-field wrapper over `InlineArray<Rank, Int>`. Library
+ownership permits value conformances while preserving inline coordinate storage.
+The frozen layout and inlinable implementation expose representative fixed-rank
+cases to external-client scalarization; this is a tested compiler property, not
+a universal code-generation guarantee. Forwarding subscript accessors preserve
+fusion where ordinary get/set accessors inhibited Swift 6.4 optimization.
+
+Ordinary array-literal conformance is intentionally absent: it weakens static
+length checking/rank inference and retained temporary array setup on Swift 6.2.
+The constructor and extent validation contracts live in
+[Shapes and Indices](../Sources/Gangline/Gangline.docc/Articles/ShapesAndIndices.md).
+Permutation specifications remain bare InlineArray, distinct from coordinates.
+The [accessor investigation](INDEX-WRAPPER-ABLATIONS.md) records the evidence;
+maintained constructor, calling-convention and whole-pipeline IR checks protect
+the supported cases in CI.
+
 ## Storage and endpoint ownership
 
 Pull and Push describe indexed operations, not allocation layouts. Their

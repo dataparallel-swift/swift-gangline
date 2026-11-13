@@ -36,7 +36,7 @@ public extension Pull {
     /// Returns a lazy one-dimensional row-major view of this source.
     @inlinable
     func flatten() -> Pull<1, Failure, Element> {
-        reshape(to: Shape([shape.size]))
+        reshape(to: Shape(shape.size))
     }
 }
 
@@ -62,6 +62,6 @@ public extension Push {
     /// Returns a lazy one-dimensional row-major view of this sink.
     @inlinable
     func flatten() -> Push<1, Failure, Element> {
-        reshape(to: Shape([shape.size]))
+        reshape(to: Shape(shape.size))
     }
 }

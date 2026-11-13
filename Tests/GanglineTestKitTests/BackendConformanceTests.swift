@@ -282,7 +282,7 @@ struct BackendConformanceTests {
             configuration: conformanceConfiguration
         ))
 
-        #expect(failure.minimalValue == Shape<2>([0, 0]))
+        #expect(failure.minimalValue == Shape(0, 0))
         #expect(failure.failureDescription?.contains("out-of-range") == true)
     }
 

@@ -1,0 +1,142 @@
+# Multidimensional Index baselines
+
+These library/raw numbers are not alias/wrapper differences.
+
+## Purpose
+
+Measure representative existing pipelines before replacing the `Index` alias.
+These are end-to-end regression benchmarks, not measurements of the cost of
+the Index representation alone. No new combinator, reduction algorithm, public
+representation or backend implementation is introduced.
+
+The cases live in `Benchmarks/Sources/GanglineBenchmarks/Multidimensional.swift`.
+The existing CI benchmark smoke run includes them automatically. Timing numbers
+are informational, not CI thresholds; deterministic correctness is mandatory.
+
+## Workloads and controls
+
+Sixteen cases cross rank (2/3), coordinates/routing, Seq/Par and library/raw.
+Coordinates feed distinct weighted terms and a bitwise/cross-coordinate term,
+rather than simply reconstructing a linear ordinal. A final `map` applies an
+affine value transform. Dyadic coefficients make equality checks exact.
+
+Routing uses existing Pull combinators:
+
+- Rank two: transpose `[1, 0]`, then reverse result axis zero.
+- Rank three: transpose `[2, 0, 1]`, then reverse result axis one.
+
+Full source shapes are `[1021, 1029]` (1,050,609 elements) and `[125, 133, 65]`
+(1,080,625 elements). Asymmetric, non-power-of-two extents exercise carry and
+chunk boundaries. Smoke shapes are `[61, 69]` and `[13, 21, 17]`.
+
+Each case has a separate initialized output buffer allocated before timing.
+Buffers start as NaN. Every output slot is checked against a linear-offset
+routing oracle after warmup and after sampling, outside the timed interval;
+each timed sample additionally checks the endpoint checksum. The oracle uses
+ordinary integer decomposition, not Gangline traversal or routing combinators.
+
+Raw Seq controls are ordinary nested loops. Raw parallel controls use a
+TaskGroup with quotient/remainder contiguous chunks, decode each chunk's first
+coordinate once, then advance scalar coordinates with carry. Both parallel
+implementations explicitly request one task per active logical processor
+(16 here), rather than Par's default eight per processor. The raw controls
+do not use a Gangline backend to drive their loops. They share the numeric
+value formula with library cases; they are matched computations, not a claim
+of the fastest possible implementation.
+
+Timed work includes pipeline/shape construction, routing validation, traversal,
+output writes, and launch/join overhead where applicable. No element buffers
+are allocated within the timed operation; task/closure/runtime allocations
+have not been audited by these measurements. Inputs are generated coordinates,
+not a backing-buffer load or a stencil.
+
+## Running
+
+Quick correctness or interactive timing:
+
+```sh
+scripts/run-benchmarks-linux.sh --smoke --filter 'index /'
+scripts/run-benchmarks-linux.sh --filter 'index /' --samples 31
+```
+
+Capture a reusable baseline with a selected compiler:
+
+```sh
+scripts/run-linux.sh --swift 6.3.3 --scratch-path .build/index-baseline-6.3.3 bash scripts/capture-index-baseline.sh
+```
+
+The helper requires a new output directory (default `SCRATCH/capture`); use
+`--output DIR` for another capture, and `--samples N` / `--runs N` to override
+31 samples / three fresh processes. Builds and IR generation finish before
+sampling. Do not run other builds or benchmarks concurrently.
+
+Artifacts include the retained executable and SHA-256, producing revision and
+dirty status/patch, benchmark/index/backend source snapshots, compiler and host
+details, configuration, build log, per-process timing logs, and optimized
+same-source whole-module LLVM IR. IR is separately emitted with `-O` and the
+built dependency modules; executable disassembly remains the authority for
+claims about actual machine instructions. The timing harness logs rounded
+medians, not individual sample distributions.
+
+## Alias baseline (2026-11-12)
+
+New benchmark and validation hooks over the original representation;
+unrelated experimental files did not affect the results. Production sources, including
+`Index = InlineArray`, are unchanged. Official Noble Swift images, AArch64
+Linux under Podman, 16 guest logical processors, no affinity or allocator
+overrides. Swift 6.4.0 image reports `swift-6.4-RELEASE`. No experimental
+compiler was used. Validation/build jobs did not overlap sampling.
+
+Numbers are **median of three process medians**, each from 31 samples,
+in ns/element; each cell is **library / raw control**.
+
+| Case | Swift 6.2.4 | Swift 6.3.3 | Swift 6.4 |
+| --- | --- | --- | --- |
+| 2D coordinates, Seq | 1.025 / 0.417 | 1.004 / 0.414 | 1.013 / 0.456 |
+| 2D coordinates, Par | 0.716 / 0.182 | 0.722 / 0.180 | 0.836 / 0.187 |
+| 2D routing, Seq | 1.133 / 0.383 | 1.132 / 0.368 | 1.059 / 0.406 |
+| 2D routing, Par | 2.076 / 0.224 | 1.544 / 0.224 | 1.736 / 0.215 |
+| 3D coordinates, Seq | 1.558 / 0.538 | 1.502 / 0.548 | 1.550 / 0.549 |
+| 3D coordinates, Par | 0.861 / 0.613 | 0.746 / 0.214 | 0.801 / 0.617 |
+| 3D routing, Seq | 1.600 / 0.570 | 1.589 / 0.553 | 1.655 / 0.576 |
+| 3D routing, Par | 1.910 / 0.231 | 1.869 / 0.227 | 2.130 / 0.254 |
+
+Important variability: the 3D-coordinate Par raw process medians ranged
+0.219-0.631 (6.2.4), 0.204-0.628 (6.3.3), and 0.226-0.623 (6.4).
+The 6.4 3D-routing raw medians ranged 0.252-0.671. Do not infer precise compiler
+speedup percentages from this small, fixed-case-order VM experiment. In 6.3.3,
+the 2D-coordinate Seq library range was 1.002-1.007 and 2D-routing Par library
+was 1.500-1.674, illustrating more stable and noisier cases respectively.
+
+Local evidence is retained under `.build/index-baseline-VERSION/capture/`:
+
+| Compiler | Executable SHA-256 |
+| --- | --- |
+| 6.2.4 | `279e21eb6546b625d05de16a4e70b5ce9cb3fdab5eaad3e67bd8034752018770` |
+| 6.3.3 | `668b548e149bf0717af2c75c52db7c890baae3bdccedd465dd4e0873852f8bab` |
+| 6.4 | `02ab4b3d63c6ec38df54bbefa37ebe184e3a405578a8f7c7f6f9831ce9eb379f` |
+
+All three compilers pass smoke and full-output checks for all new cases.
+Swift 6.3.3's complete existing benchmark smoke suite also passes. The new
+cases pass a separate Swift 6.3.3 debug ThreadSanitizer smoke run without race
+warnings; sanitizer timings are not performance evidence. Pinned Linux
+SwiftFormat and SwiftLint checks pass. The aggregate preflight entry point
+cannot run in the stock image because it lacks `rg`; shell syntax and diff
+checks were run separately on the host.
+
+## Interpretation and wrapper comparison
+
+The existing alias-based library has meaningful overhead relative to the raw
+controls; these cases are sensitive workloads, not zero-overhead success
+demonstrations. Initial 6.3.3 IR inspection shows scalar coordinates in the
+sequential rank-two body, but an out-of-line checked `Shape.linearize` call
+inside the loop. That observation does not by itself
+explain all gaps, particularly parallel routing. No optimization change is
+included in this baseline slice.
+
+For the wrapper experiment, keep these workloads/control algorithms fixed,
+repeat with the same compiler and task count, and compare old/new binaries in
+alternating fresh processes. Compare absolute ns/element and the raw controls
+as drift indicators. Inspect IR/capture/calling-convention differences even
+when timing noise masks a change. Adding an axis fold is separate work;
+it is not required to make this comparison.

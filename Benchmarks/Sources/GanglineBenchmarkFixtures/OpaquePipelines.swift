@@ -22,7 +22,7 @@ import Gangline
 public func makeOpaquePointwisePipeline(
     count: Int
 ) -> Pull<1, Never, Double> {
-    let source = Pull(shape: Shape<1>([count])) { index in
+    let source = Pull(shape: Shape(count)) { index in
         Double(index[0])
     }
 

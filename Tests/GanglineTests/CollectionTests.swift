@@ -29,35 +29,35 @@ struct CollectionTests {
         let collection = [0, 10, 20, 30][1...]
         let pull = acceptsNever(Pull(from: collection))
 
-        #expect(pull.shape == Shape([3]))
-        #expect(pull.produce(at: [0]) == 10)
-        #expect(pull.produce(at: [2]) == 30)
+        #expect(pull.shape == Shape(3))
+        #expect(pull.produce(at: Index([0])) == 10)
+        #expect(pull.produce(at: Index([2])) == 30)
     }
 
     @Test func shapedInitializerUsesRowMajorIndexing() {
         let pull = Pull<2, Never, Int>(
-            shape: Shape([2, 3]),
+            shape: Shape(2, 3),
             from: [10, 11, 12, 20, 21, 22]
         )
 
-        #expect(pull.produce(at: [0, 2]) == 12)
-        #expect(pull.produce(at: [1, 0]) == 20)
+        #expect(pull.produce(at: Index([0, 2])) == 12)
+        #expect(pull.produce(at: Index([1, 0])) == 20)
     }
 
     @Test func initializersPreserveExplicitFailureType() throws {
         let vector: Pull<1, CollectionFailure, Int> = Pull(from: [1, 2, 3])
         let matrix = Pull<2, CollectionFailure, Int>(
-            shape: Shape([1, 2]),
+            shape: Shape(1, 2),
             from: [4, 5]
         )
 
-        #expect(try vector.produce(at: [1]) == 2)
-        #expect(try matrix.produce(at: [0, 1]) == 5)
+        #expect(try vector.produce(at: Index([1])) == 2)
+        #expect(try matrix.produce(at: Index([0, 1])) == 5)
     }
 
     @Test func shapedInitializerRequiresMatchingElementCount() async {
         await #expect(processExitsWith: .failure) {
-            _ = Pull<2, Never, Int>(shape: Shape([2, 2]), from: [1, 2, 3])
+            _ = Pull<2, Never, Int>(shape: Shape(2, 2), from: [1, 2, 3])
         }
     }
 }

@@ -16,46 +16,61 @@ import Gangline
 import GanglineCodegenFixtures
 import GanglineSequential
 
+@_cdecl("gangline_codegen_index_scalar")
+public func scalarIndexProbe() -> Int {
+    crossModuleScalarIndex(Index())
+}
+
+@_cdecl("gangline_codegen_index_vector")
+public func vectorIndexProbe(_ component: Int) -> Int {
+    crossModuleVectorIndex(Index(component))
+}
+
+@_cdecl("gangline_codegen_index_volume")
+public func volumeIndexProbe(_ first: Int, _ second: Int, _ third: Int) -> Int {
+    crossModuleVolumeIndex(Index(first, second, third))
+}
+
 @_cdecl("gangline_codegen_index_visible")
 public func visibleIndexSum(_ first: Int, _ second: Int) -> Int {
-    let index: Index<2> = [first, second]
+    let index: Index<2> = Index([first, second])
     return index[0] &+ index[1]
 }
 
 @_cdecl("gangline_codegen_index_cross_module")
 public func crossModuleIndexSumProbe(_ first: Int, _ second: Int) -> Int {
-    let index: Index<2> = [first, second]
+    let index: Index<2> = Index([first, second])
     return crossModuleIndexSum(index)
 }
 
 @_cdecl("gangline_codegen_visible_pipeline")
 public func visiblePipeline(_ offset: Int) -> Double {
-    let source = Pull(shape: Shape<1>([Int.max])) { index in
+    let source = Pull(shape: Shape(Int.max)) { index in
         Double(index[0])
     }
     let doubled = source.map { $0 * 2 }
     let incremented = doubled.map { $0 + 1 }
     let squared = incremented.map { $0 * $0 }
-    let index: Index<1> = [offset]
+    let index: Index<1> = Index([offset])
     return squared.produce(at: index)
 }
 
 @_cdecl("gangline_codegen_opaque_pipeline")
 public func opaquePipeline(_ offset: Int) -> Double {
-    let index: Index<1> = [offset]
+    let index: Index<1> = Index([offset])
     return makeOpaqueCodegenPipeline().produce(at: index)
 }
 
 @_cdecl("gangline_codegen_sync_terminal")
 public func visibleSynchronousTerminal(_ output: UnsafeMutablePointer<Double>, _ count: Int) {
-    let source = Pull(shape: Shape<1>([count])) { index in Double(index[0]) }
+    let source = Pull(shape: Shape(count)) { index in Double(index[0]) }
         .map { $0 * 2 }
         .map { $0 + 1 }
     source.drain(into: UnsafeMutableBufferPointer(start: output, count: count), using: .sequential())
 }
 
 public func visibleSynchronousArray(_ count: Int) -> [Double] {
-    let source = Pull(shape: Shape<1>([count])) { index in Double(index[0]) }
+    let source = Pull(shape: Shape(count)) { index in Double(index[0]) }
         .map { $0 * 2 }
         .map { $0 + 1 }
     return Array(source, using: .sequential())
@@ -69,7 +84,7 @@ public func visibleSynchronousChunkReduction(
 ) {
     let storage = MutableStorageView(source: Pull(from: UnsafeBufferPointer(workspace)), sink: Push(into: workspace))
     Pull(from: input).reduceChunks(
-        0, { $0 + $1 }, into: Push<0, Never, Double>(shape: Shape([]), into: output),
+        0, { $0 + $1 }, into: Push<0, Never, Double>(shape: Shape(), into: output),
         scratch: storage, chunkCount: chunks, using: .sequential()
     )
 }
@@ -81,7 +96,7 @@ public func visibleSynchronousTreeReduction(
 ) {
     let storage = MutableStorageView(source: Pull(from: UnsafeBufferPointer(workspace)), sink: Push(into: workspace))
     Pull(from: input).reduceTree(
-        0, { $0 + $1 }, into: Push<0, Never, Double>(shape: Shape([]), into: output),
+        0, { $0 + $1 }, into: Push<0, Never, Double>(shape: Shape(), into: output),
         scratch: storage, using: .sequential()
     )
 }

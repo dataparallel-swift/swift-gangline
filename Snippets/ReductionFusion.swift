@@ -37,19 +37,19 @@ func reductionFusion() -> [Double] {
     )
     let destination = Push(into: result)
 
-    let firstSlot = scatter(into: destination, shape: Shape<0>([])) { _ in [0] }
+    let firstSlot = scatter(into: destination, shape: Shape()) { _ in Index(0) }
     let meanSink = firstSlot.contramap { (sum: Int) in
         Double(sum) / Double(source.shape.size)
     }
     source.reduceTree(0, +, into: meanSink, scratch: scratch, using: .sequential())
 
-    let lastSlot = scatter(into: destination.reversed(), shape: Shape<0>([])) { _ in [0] }
+    let lastSlot = scatter(into: destination.reversed(), shape: Shape()) { _ in Index(0) }
     source.reduceTree(
         0, +,
         into: lastSlot.contramap { (sum: Int) in Double(sum) },
         scratch: scratch, using: .sequential()
     )
-    let middleSlot = scatter(into: destination, shape: Shape<0>([])) { _ in [1] }
+    let middleSlot = scatter(into: destination, shape: Shape()) { _ in Index(1) }
     source.reduceChunks(
         0, +, into: middleSlot.contramap { (sum: Int) in Double(sum) },
         scratch: scratch, chunkCount: 2, using: .sequential()

@@ -73,7 +73,7 @@ public extension Pull where Element: Sendable {
         if required > 0 {
             let size = shape.size / required
             let remainder = shape.size % required
-            try await B.parallelFor(Shape<1>([required]), with: context) { index throws(Failure) in
+            try await B.parallelFor(Shape(required), with: context) { index throws(Failure) in
                 let chunk = index[0]
                 // Quotient/remainder partitioning stays in bounds even at Int.max.
                 let start = chunk * size + min(chunk, remainder)
@@ -91,11 +91,11 @@ public extension Pull where Element: Sendable {
                 scratch.sink.consume(partial, at: index)
             }
         }
-        try await B.parallelFor(Shape<0>([]), with: context) { index throws(Failure) in
+        try await B.parallelFor(Shape(), with: context) { index throws(Failure) in
             var result = initialResult
             if required > 0 {
                 for offset in 0 ..< required {
-                    result = try combining(result, scratch.source.produce(at: [offset]))
+                    result = try combining(result, scratch.source.produce(at: Index([offset])))
                 }
             } else if shape.size == 1 {
                 result = try combining(result, produce(at: shape.delinearize(0)))
@@ -125,7 +125,7 @@ public extension Pull where Element: Sendable {
         if required > 0 {
             let size = shape.size / required
             let remainder = shape.size % required
-            try B.parallelFor(Shape<1>([required]), with: context) { index throws(Failure) in
+            try B.parallelFor(Shape(required), with: context) { index throws(Failure) in
                 let chunk = index[0]
                 let start = chunk * size + min(chunk, remainder)
                 let end = start + size + (chunk < remainder ? 1 : 0)
@@ -142,11 +142,11 @@ public extension Pull where Element: Sendable {
                 scratch.sink.consume(partial, at: index)
             }
         }
-        try B.parallelFor(Shape<0>([]), with: context) { index throws(Failure) in
+        try B.parallelFor(Shape(), with: context) { index throws(Failure) in
             var result = initialResult
             if required > 0 {
                 for offset in 0 ..< required {
-                    result = try combining(result, scratch.source.produce(at: [offset]))
+                    result = try combining(result, scratch.source.produce(at: Index([offset])))
                 }
             } else if shape.size == 1 {
                 result = try combining(result, produce(at: shape.delinearize(0)))

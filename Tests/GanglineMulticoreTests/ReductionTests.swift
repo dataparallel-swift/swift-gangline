@@ -74,7 +74,7 @@ struct MulticoreReductionTests {
     func chunkedReductionWithCancellationAndUnboxedScratch(chunks: Int) async {
         let result = await Task.detached {
             withUnsafeCurrentTask { $0?.cancel() }
-            let shape = Shape<3>([5, 5, 41])
+            let shape = Shape(5, 5, 41)
             let source = Pull(shape: shape) { index in
                 Pair(x: shape.linearize(index) + 1, y: 1)
             }
@@ -86,18 +86,18 @@ struct MulticoreReductionTests {
             await source.reduceChunks(
                 Pair(x: 10, y: 20),
                 { lhs, rhs in Pair(x: lhs.x + rhs.x, y: lhs.y + rhs.y) },
-                into: output.view(shape: Shape<0>([])).sink,
-                scratch: scratch.view(shape: Shape([scratch.x.count])), chunkCount: chunks,
+                into: output.view(shape: Shape()).sink,
+                scratch: scratch.view(shape: Shape(scratch.x.count)), chunkCount: chunks,
                 using: .parallel(), with: MulticoreContext(maximumTaskCount: 4)
             )
-            return output.view(shape: Shape<0>([])).source.produce(at: [])
+            return output.view(shape: Shape()).source.produce(at: Index([]))
         }.value
         #expect(result == Pair(x: 10 + 1025 * 1026 / 2, y: 1045))
     }
 
     @Test func reducesLargeOddInput() async {
         let count = 1025
-        let source = Pull(shape: Shape([count])) { $0[0] + 1 }
+        let source = Pull(shape: Shape(count)) { $0[0] + 1 }
 
         let scratch = PairColumns(repeating: Pair(x: 0, y: 0), count: treeReductionScratchCount(count))
         let output = PairColumns(repeating: Pair(x: 0, y: 0), count: 1)
@@ -105,8 +105,8 @@ struct MulticoreReductionTests {
         await pairedSource.reduceTree(
             Pair(x: 0, y: 0),
             { lhs, rhs in Pair(x: lhs.x + rhs.x, y: lhs.y + rhs.y) },
-            into: output.view(shape: Shape<0>([])).sink,
-            scratch: scratch.view(shape: Shape([scratch.x.count])),
+            into: output.view(shape: Shape()).sink,
+            scratch: scratch.view(shape: Shape(scratch.x.count)),
             using: .parallel(),
             with: MulticoreContext(maximumTaskCount: 8)
         )
@@ -116,7 +116,7 @@ struct MulticoreReductionTests {
 
     @Test func acceptsUnboxedStructOfArraysScratchAndOutput() async {
         let count = 127
-        let source = Pull(shape: Shape([count])) { index in
+        let source = Pull(shape: Shape(count)) { index in
             Pair(x: index[0] + 1, y: 1)
         }
         let scratch = PairColumns(
@@ -128,13 +128,13 @@ struct MulticoreReductionTests {
         await source.reduceTree(
             Pair(x: 0, y: 0),
             { lhs, rhs in Pair(x: lhs.x + rhs.x, y: lhs.y + rhs.y) },
-            into: output.view(shape: Shape<0>([])).sink,
-            scratch: scratch.view(shape: Shape([scratch.x.count])),
+            into: output.view(shape: Shape()).sink,
+            scratch: scratch.view(shape: Shape(scratch.x.count)),
             using: .parallel(),
             with: MulticoreContext(maximumTaskCount: 8)
         )
 
-        #expect(output.view(shape: Shape<0>([])).source.produce(at: []) == Pair(
+        #expect(output.view(shape: Shape()).source.produce(at: Index([])) == Pair(
             x: count * (count + 1) / 2,
             y: count
         ))

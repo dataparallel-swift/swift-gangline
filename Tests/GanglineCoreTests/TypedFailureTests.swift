@@ -79,8 +79,8 @@ struct TypedFailureTests {
             pull.shape.size
         }
 
-        #expect(acceptsRank1Never(Pull(shape: Shape([3])) { $0[0] }) == 3)
-        #expect(acceptsRank2Never(Pull(shape: Shape([2, 2])) { ix in ix[0] + ix[1] }) == 4)
+        #expect(acceptsRank1Never(Pull(shape: Shape(3)) { $0[0] }) == 3)
+        #expect(acceptsRank2Never(Pull(shape: Shape(2, 2)) { ix in ix[0] + ix[1] }) == 4)
     }
 
     @Test func nonthrowingPushConstructorsInferNever() {
@@ -100,11 +100,11 @@ struct TypedFailureTests {
         }
 
         #expect(acceptsRank1Never(Push(into: buffer)) == 4)
-        #expect(acceptsRank2Never(Push(shape: Shape([2, 2]), into: buffer)) == 4)
+        #expect(acceptsRank2Never(Push(shape: Shape(2, 2), into: buffer)) == 4)
     }
 
     @Test func throwingPullCanInitializeUninitializedBuffer() throws {
-        let source = Pull<1, SourceFailure, Int>(shape: Shape([3])) { ix in
+        let source = Pull<1, SourceFailure, Int>(shape: Shape(3)) { ix in
             ix[0] * 10
         }
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 3)
@@ -123,7 +123,7 @@ struct TypedFailureTests {
     }
 
     @Test func initializingDrainPropagatesProducerFailure() {
-        let source = Pull<1, SourceFailure, Int>(shape: Shape([3])) {
+        let source = Pull<1, SourceFailure, Int>(shape: Shape(3)) {
             (ix: Index<1>) throws(SourceFailure) -> Int in
             if ix[0] == 1 {
                 throw .stopped(ix[0])
@@ -142,7 +142,7 @@ struct TypedFailureTests {
     }
 
     @Test func generalDrainClassifiesBodyFailure() async {
-        let source = Pull<1, SourceFailure, Int>(shape: Shape([3])) {
+        let source = Pull<1, SourceFailure, Int>(shape: Shape(3)) {
             (ix: Index<1>) throws(SourceFailure) -> Int in
             if ix[0] == 1 {
                 throw .stopped(ix[0])
@@ -162,7 +162,7 @@ struct TypedFailureTests {
     }
 
     @Test func generalDrainClassifiesBackendFailure() async {
-        let source = Pull<1, SourceFailure, Int>(shape: Shape([1])) { _ in 42 }
+        let source = Pull<1, SourceFailure, Int>(shape: Shape(1)) { _ in 42 }
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 1)
         buffer.initialize(repeating: 0)
         defer {
@@ -176,7 +176,7 @@ struct TypedFailureTests {
     }
 
     @Test func explicitContextOverridesBackendDefault() async throws {
-        let source = Pull(shape: Shape([2])) { $0[0] + 1 }
+        let source = Pull(shape: Shape(2)) { $0[0] + 1 }
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 2)
         buffer.initialize(repeating: 0)
         defer {
@@ -194,7 +194,7 @@ struct TypedFailureTests {
     }
 
     @Test func pushDrainForwardsExplicitBackendContext() async throws {
-        let source = Pull(shape: Shape([2])) { $0[0] + 3 }
+        let source = Pull(shape: Shape(2)) { $0[0] + 3 }
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 2)
         buffer.initialize(repeating: 0)
         defer {
@@ -213,7 +213,7 @@ struct TypedFailureTests {
     }
 
     @Test func nonthrowingBodyExposesOnlyBackendFailure() async {
-        let source = Pull(shape: Shape([1])) { _ in 42 }
+        let source = Pull(shape: Shape(1)) { _ in 42 }
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 1)
         buffer.initialize(repeating: 0)
         defer {
@@ -227,7 +227,7 @@ struct TypedFailureTests {
     }
 
     @Test func nonthrowingBodyAndBackendNeedNoTry() {
-        let source = Pull(shape: Shape([2])) { $0[0] + 1 }
+        let source = Pull(shape: Shape(2)) { $0[0] + 1 }
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 2)
         buffer.initialize(repeating: 0)
         defer {
@@ -241,7 +241,7 @@ struct TypedFailureTests {
     }
 
     @Test func explicitlyTypedPushCanInitializeUninitializedBuffer() throws {
-        let source = Pull<1, SourceFailure, Int>(shape: Shape([3])) { ix in
+        let source = Pull<1, SourceFailure, Int>(shape: Shape(3)) { ix in
             ix[0] + 1
         }
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 3)

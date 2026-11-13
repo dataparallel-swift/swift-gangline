@@ -69,7 +69,7 @@ private struct Configuration {
         sampleCount: 7,
         rank1Count: 1 << 20,
         rank2Side: 1 << 10,
-        rank3Shape: Shape<3>([128, 128, 64]),
+        rank3Shape: Shape(128, 128, 64),
         taskGroupOverheadIterations: 1 << 10,
         taskGroupReductionSizes: [1 << 10, 1 << 12, 1 << 14, 1 << 16, 1 << 18]
     )
@@ -78,24 +78,26 @@ private struct Configuration {
         sampleCount: 1,
         rank1Count: 1 << 12,
         rank2Side: 1 << 6,
-        rank3Shape: Shape<3>([16, 16, 16]),
+        rank3Shape: Shape(16, 16, 16),
         taskGroupOverheadIterations: 8,
         taskGroupReductionSizes: []
     )
 }
 
-private struct Benchmark {
+struct Benchmark {
     let name: String
     let elementCount: Int
     let expected: Double
     let unitName: String
     let run: () async -> Double
+    let validate: () -> Void
 
     init(
         name: String,
         elementCount: Int,
         expected: Double,
         unitName: String = "element",
+        validate: @escaping () -> Void = {},
         run: @escaping () async -> Double
     ) {
         self.name = name
@@ -103,6 +105,7 @@ private struct Benchmark {
         self.expected = expected
         self.unitName = unitName
         self.run = run
+        self.validate = validate
     }
 }
 
@@ -134,7 +137,7 @@ private func runDirect(_ output: UnsafeMutableBufferPointer<Double>) -> Double {
 private func runVisibleOneMap(
     _ output: UnsafeMutableBufferPointer<Double>
 ) async -> Double {
-    let source = Pull(shape: Shape<1>([output.count])) { index in Double(index[0]) }
+    let source = Pull(shape: Shape(output.count)) { index in Double(index[0]) }
     source.map(pointwiseValue).drain(into: output, using: .sequential())
     return output[0] + output[output.count - 1]
 }
@@ -144,7 +147,7 @@ private func runVisibleFourMaps<B: Backend>(
     _ output: UnsafeMutableBufferPointer<Double>,
     using backend: B
 ) async -> Double where B.BodyFailure == Never, B.Failure == Never {
-    let source = Pull(shape: Shape<1>([output.count])) { index in Double(index[0]) }
+    let source = Pull(shape: Shape(output.count)) { index in Double(index[0]) }
     let pipeline = source
         .map { $0 * 2 }
         .map { $0 + 1 }
@@ -159,7 +162,7 @@ private func runVisibleFourMaps<B: SynchronousBackend>(
     _ output: UnsafeMutableBufferPointer<Double>,
     using backend: B
 ) -> Double where B.BodyFailure == Never, B.Failure == Never {
-    let source = Pull(shape: Shape<1>([output.count])) { index in Double(index[0]) }
+    let source = Pull(shape: Shape(output.count)) { index in Double(index[0]) }
     let pipeline = source
         .map { $0 * 2 }
         .map { $0 + 1 }
@@ -174,7 +177,7 @@ private func runConcreteSeqFourMaps(
     _ output: UnsafeMutableBufferPointer<Double>
 ) async -> Double {
     // This concrete implementation controls the adjacent specialization benchmark.
-    let source = Pull(shape: Shape<1>([output.count])) { index in Double(index[0]) }
+    let source = Pull(shape: Shape(output.count)) { index in Double(index[0]) }
     let pipeline = source
         .map { $0 * 2 }
         .map { $0 + 1 }
@@ -198,7 +201,7 @@ private func runRankTwo(
     side: Int,
     _ output: UnsafeMutableBufferPointer<Double>
 ) async -> Double {
-    let source = Pull(shape: Shape<2>([side, side])) { index in
+    let source = Pull(shape: Shape(side, side)) { index in
         Double(index[0] * side + index[1])
     }
     source.map(pointwiseValue).drain(into: output, using: .sequential())
@@ -222,11 +225,11 @@ private func runReshape(
     side: Int,
     _ output: UnsafeMutableBufferPointer<Double>
 ) async -> Double {
-    let source = Pull(shape: Shape<2>([side, side])) { index in
+    let source = Pull(shape: Shape(side, side)) { index in
         Double(index[0] * side + index[1])
     }
     source
-        .reshape(to: Shape<1>([output.count]))
+        .reshape(to: Shape(output.count))
         .map(pointwiseValue)
         .drain(into: output, using: .sequential())
     return output[0] + output[output.count - 1]
@@ -234,7 +237,7 @@ private func runReshape(
 
 @inline(never)
 private func runBitwiseArray(count: Int) async -> Double {
-    let source = Pull(shape: Shape<1>([count])) { index in
+    let source = Pull(shape: Shape(count)) { index in
         pointwiseValue(Double(index[0]))
     }
     let array = Array(source, using: .sequential())
@@ -243,7 +246,7 @@ private func runBitwiseArray(count: Int) async -> Double {
 
 @inline(never)
 private func runNontrivialArray(count: Int) async -> Double {
-    let source = Pull(shape: Shape<1>([count])) { index in
+    let source = Pull(shape: Shape(count)) { index in
         BoxedDouble(pointwiseValue(Double(index[0])))
     }
     let array = Array(source, using: .sequential())
@@ -255,7 +258,7 @@ private func runHeavy<B: Backend>(
     _ output: UnsafeMutableBufferPointer<Double>,
     using backend: B
 ) async -> Double where B.BodyFailure == Never, B.Failure == Never {
-    let source = Pull(shape: Shape<1>([output.count])) { index in
+    let source = Pull(shape: Shape(output.count)) { index in
         heavyValue(Double(index[0]))
     }
     await source.drain(into: output, using: backend)
@@ -267,7 +270,7 @@ private func runHeavy<B: SynchronousBackend>(
     _ output: UnsafeMutableBufferPointer<Double>,
     using backend: B
 ) -> Double where B.BodyFailure == Never, B.Failure == Never {
-    let source = Pull(shape: Shape<1>([output.count])) { index in
+    let source = Pull(shape: Shape(output.count)) { index in
         heavyValue(Double(index[0]))
     }
     source.drain(into: output, using: backend)
@@ -281,7 +284,7 @@ private func runDirectPar(
 ) async -> Double {
     let output = BufferReference(output)
     await Par<Never>.parallelFor(
-        Shape<1>([output.value.count]),
+        Shape(output.value.count),
         with: MulticoreContext(maximumTaskCount: taskCount)
     ) { index in
         output.value[index[0]] = pointwiseValue(Double(index[0]))
@@ -350,11 +353,11 @@ private func runDirectBufferReduction(_ input: Buffer<Double>) -> Double {
 
 @inline(never)
 private func runDirectPullBufferReduction(_ input: Buffer<Double>) -> Double {
-    let shape = Shape<1>([input.value.count])
+    let shape = Shape(input.value.count)
     let source = Pull(shape: shape, from: UnsafeBufferPointer(input.value))
     var result = 0.0
     for offset in 0 ..< shape.size {
-        result += source.produce(at: [offset])
+        result += source.produce(at: Index([offset]))
     }
     return result
 }
@@ -366,15 +369,15 @@ private func runTreeReduction<B: Backend>(
     output: UnsafeMutableBufferPointer<Double>,
     using backend: B
 ) async -> Double where B.BodyFailure == Never, B.Failure == Never {
-    let source = Pull(shape: Shape<1>([count])) { index in
+    let source = Pull(shape: Shape(count)) { index in
         Double(index[0] + 1)
     }
-    let scratchShape = Shape<1>([scratch.count])
+    let scratchShape = Shape(scratch.count)
     let scratchView = MutableStorageView(
         source: Pull(shape: scratchShape, from: UnsafeBufferPointer(scratch)),
         sink: Push(shape: scratchShape, into: scratch)
     )
-    let outputSink = Push<0, Never, Double>(shape: Shape([]), into: output)
+    let outputSink = Push<0, Never, Double>(shape: Shape(), into: output)
 
     await source.reduceTree(
         0, +,
@@ -394,7 +397,7 @@ private func runSerialChunkReduction(
         source: Pull(from: UnsafeBufferPointer(partials.value)), sink: Push(into: partials.value)
     )
     source.reduceChunks(
-        0, +, into: Push<0, Never, Double>(shape: Shape([]), into: output.value),
+        0, +, into: Push<0, Never, Double>(shape: Shape(), into: output.value),
         scratch: scratch, chunkCount: chunks, using: .sequential()
     )
     return output.value[0]
@@ -427,7 +430,7 @@ private func runSerialTreeReduction(
         source: Pull(from: UnsafeBufferPointer(scratch.value)), sink: Push(into: scratch.value)
     )
     Pull(from: UnsafeBufferPointer(input.value)).reduceTree(
-        0, +, into: Push<0, Never, Double>(shape: Shape([]), into: output.value),
+        0, +, into: Push<0, Never, Double>(shape: Shape(), into: output.value),
         scratch: storage, using: .sequential()
     )
     return output.value[0]
@@ -466,15 +469,15 @@ private func runTreeReduction<B: SynchronousBackend>(
     output: UnsafeMutableBufferPointer<Double>,
     using backend: B
 ) -> Double where B.BodyFailure == Never, B.Failure == Never {
-    let source = Pull(shape: Shape<1>([count])) { index in
+    let source = Pull(shape: Shape(count)) { index in
         Double(index[0] + 1)
     }
-    let scratchShape = Shape<1>([scratch.count])
+    let scratchShape = Shape(scratch.count)
     let scratchView = MutableStorageView(
         source: Pull(shape: scratchShape, from: UnsafeBufferPointer(scratch)),
         sink: Push(shape: scratchShape, into: scratch)
     )
-    let outputSink = Push<0, Never, Double>(shape: Shape([]), into: output)
+    let outputSink = Push<0, Never, Double>(shape: Shape(), into: output)
 
     source.reduceTree(
         0, +,
@@ -512,14 +515,14 @@ private func runChunkReduction<B: Backend>(
     using backend: B,
     with context: B.Context
 ) async -> Double where B.BodyFailure == Never, B.Failure == Never {
-    let source = Pull(shape: Shape<1>([input.value.count]), from: UnsafeBufferPointer(input.value))
-    let shape = Shape<1>([partials.value.count])
+    let source = Pull(shape: Shape(input.value.count), from: UnsafeBufferPointer(input.value))
+    let shape = Shape(partials.value.count)
     let scratch = MutableStorageView(
         source: Pull(shape: shape, from: UnsafeBufferPointer(partials.value)),
         sink: Push(shape: shape, into: partials.value)
     )
     await source.reduceChunks(
-        0, +, into: Push<0, Never, Double>(shape: Shape([]), into: output.value),
+        0, +, into: Push<0, Never, Double>(shape: Shape(), into: output.value),
         scratch: scratch, chunkCount: chunkCount, using: backend, with: context
     )
     return output.value[0]
@@ -643,7 +646,7 @@ private func runTaskGroupPullReduction(
     taskCount: Int,
     partials: Buffer<Double>
 ) async -> Double {
-    let source = Pull(shape: Shape<1>([count])) { index in
+    let source = Pull(shape: Shape(count)) { index in
         Double(index[0] + 1)
     }
     let chunkCount = min(count, taskCount)
@@ -653,7 +656,7 @@ private func runTaskGroupPullReduction(
             group.addTask {
                 var partial = 0.0
                 for offset in bounds {
-                    partial += source.produce(at: [offset])
+                    partial += source.produce(at: Index([offset]))
                 }
                 partials.value[chunk] = partial
             }
@@ -732,7 +735,7 @@ private func runTaskGroupIndexClosureReduction(
     taskCount: Int,
     partials: Buffer<Double>
 ) async -> Double {
-    let shape = Shape<1>([input.value.count])
+    let shape = Shape(input.value.count)
     let produce: @Sendable (Index<1>) -> Double = { index in
         input.value[shape.linearize(index)]
     }
@@ -743,7 +746,7 @@ private func runTaskGroupIndexClosureReduction(
             group.addTask {
                 var partial = 0.0
                 for offset in bounds {
-                    partial += produce([offset])
+                    partial += produce(Index(offset))
                 }
                 partials.value[chunk] = partial
             }
@@ -785,7 +788,7 @@ private func runTaskGroupFlattenedPipelineReduction(
             group.addTask {
                 var partial = 0.0
                 for offset in bounds {
-                    partial += result([offset])
+                    partial += result(Index(offset))
                 }
                 partials.value[chunk] = partial
             }
@@ -805,7 +808,7 @@ private func runTaskGroupMappedPullReduction(
     taskCount: Int,
     partials: Buffer<Double>
 ) async -> Double {
-    let source = Pull(shape: Shape<1>([count])) { index in
+    let source = Pull(shape: Shape(count)) { index in
         Double(index[0] + 1)
     }
     let doubled = source.map { $0 * 2 }
@@ -819,7 +822,7 @@ private func runTaskGroupMappedPullReduction(
             group.addTask {
                 var partial = 0.0
                 for offset in bounds {
-                    partial += pipeline.produce(at: [offset])
+                    partial += pipeline.produce(at: Index([offset]))
                 }
                 partials.value[chunk] = partial
             }
@@ -839,7 +842,7 @@ private func runChunkedMappedPullReduction(
     taskCount: Int,
     partials: Buffer<Double>
 ) async -> Double {
-    let source = Pull(shape: Shape<1>([count])) { index in
+    let source = Pull(shape: Shape(count)) { index in
         Double(index[0] + 1)
     }
     let doubled = source.map { $0 * 2 }
@@ -850,7 +853,7 @@ private func runChunkedMappedPullReduction(
     await runTaskGroupChunks(count: count, taskCount: taskCount) { chunk, bounds in
         var partial = 0.0
         for offset in bounds {
-            partial += pipeline.produce(at: [offset])
+            partial += pipeline.produce(at: Index([offset]))
         }
         partials.value[chunk] = partial
     }
@@ -868,7 +871,7 @@ private func runTaskGroupPullMethodReduction(
     taskCount: Int,
     partials: Buffer<Double>
 ) async -> Double {
-    let shape = Shape<1>([input.value.count])
+    let shape = Shape(input.value.count)
     let source = Pull(shape: shape, from: UnsafeBufferPointer(input.value))
     let produce: @Sendable (Index<1>) -> Double = source.produce(at:)
     let chunkCount = min(shape.size, taskCount)
@@ -878,7 +881,7 @@ private func runTaskGroupPullMethodReduction(
             group.addTask {
                 var partial = 0.0
                 for offset in bounds {
-                    partial += produce([offset])
+                    partial += produce(Index(offset))
                 }
                 partials.value[chunk] = partial
             }
@@ -905,12 +908,12 @@ private func runTaskGroupTaskLocalPullBufferReduction(
             let bounds = chunkBounds(chunk: chunk, chunkCount: chunkCount, elementCount: count)
             group.addTask {
                 let source = Pull(
-                    shape: Shape<1>([count]),
+                    shape: Shape(count),
                     from: UnsafeBufferPointer(input.value)
                 )
                 var partial = 0.0
                 for offset in bounds {
-                    partial += source.produce(at: [offset])
+                    partial += source.produce(at: Index([offset]))
                 }
                 partials.value[chunk] = partial
             }
@@ -961,7 +964,7 @@ private func runTaskGroupPullBufferReduction(
     taskCount: Int,
     partials: Buffer<Double>
 ) async -> Double {
-    let shape = Shape<1>([input.value.count])
+    let shape = Shape(input.value.count)
     let source = Pull(shape: shape, from: UnsafeBufferPointer(input.value))
     let chunkCount = min(shape.size, taskCount)
     await withTaskGroup(of: Void.self) { group in
@@ -970,7 +973,7 @@ private func runTaskGroupPullBufferReduction(
             group.addTask {
                 var partial = 0.0
                 for offset in bounds {
-                    partial += source.produce(at: [offset])
+                    partial += source.produce(at: Index([offset]))
                 }
                 partials.value[chunk] = partial
             }
@@ -1362,12 +1365,23 @@ private func makeBenchmarks(configuration: Configuration) -> [Benchmark] {
         ])
     }
 
+    benchmarks.append(contentsOf: makeIndexBenchmarks(
+        rows: configuration.rank2Side - 3,
+        columns: configuration.rank2Side + 5,
+        shape: Shape(
+            configuration.rank3Shape.extent[0] - 3,
+            configuration.rank3Shape.extent[1] + 5,
+            configuration.rank3Shape.extent[2] + 1
+        ),
+        taskCount: processorCount
+    ))
     return benchmarks
 }
 
 private func run(_ benchmark: Benchmark, sampleCount: Int) async {
     let warmupResult = await benchmark.run()
     precondition(warmupResult == benchmark.expected, "\(benchmark.name) produced an incorrect result")
+    benchmark.validate()
 
     let clock = ContinuousClock()
     var samples: [Double] = []
@@ -1382,6 +1396,7 @@ private func run(_ benchmark: Benchmark, sampleCount: Int) async {
     }
 
     samples.sort()
+    benchmark.validate()
     let median = samples[samples.count / 2]
     let label = benchmark.name.padding(toLength: 46, withPad: " ", startingAt: 0)
     print("\(label) \(String(format: "%10.3f", median)) ns/\(benchmark.unitName)")

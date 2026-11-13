@@ -22,7 +22,7 @@ private enum PrimitiveFailure: Error, Equatable {
 @Suite("Core composition primitives")
 struct CorePrimitiveTests {
     @Test func pullProduceIsAvailableThroughGangline() throws {
-        let source = Pull<1, PrimitiveFailure, Int>(shape: Shape([2])) {
+        let source = Pull<1, PrimitiveFailure, Int>(shape: Shape(2)) {
             (ix: Index<1>) throws(PrimitiveFailure) -> Int in
             if ix[0] == 1 {
                 throw .rejected(ix[0])
@@ -30,9 +30,9 @@ struct CorePrimitiveTests {
             return 42
         }
 
-        #expect(try source.produce(at: [0]) == 42)
+        #expect(try source.produce(at: Index([0])) == 42)
         #expect(throws: PrimitiveFailure.rejected(1)) {
-            try source.produce(at: [1])
+            try source.produce(at: Index([1]))
         }
     }
 
@@ -45,7 +45,7 @@ struct CorePrimitiveTests {
         }
 
         let sink = Push(into: buffer)
-        sink.consume(42, at: [1])
+        sink.consume(42, at: Index([1]))
 
         #expect(Array(buffer) == [0, 42])
     }

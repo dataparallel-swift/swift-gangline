@@ -26,8 +26,8 @@ struct IndexingPushTests {
             buffer.deallocate()
         }
 
-        let destination = Push(shape: Shape<2>([3, 4]), into: buffer)
-        let region = destination.shifted(by: [1, 1], shape: Shape([2, 2]))
+        let destination = Push(shape: Shape(3, 4), into: buffer)
+        let region = destination.shifted(by: Index([1, 1]), shape: Shape(2, 2))
         let source = Pull(shape: region.shape) { $0[0] * 10 + $0[1] + 1 }
         region.drain(from: source, using: .sequential())
 
@@ -56,7 +56,7 @@ struct IndexingPushTests {
             buffer.deallocate()
         }
 
-        let destination = Push(shape: Shape<2>([2, 3]), into: buffer)
+        let destination = Push(shape: Shape(2, 3), into: buffer)
         let parts = destination.split(along: 1, at: 1)
         let lowerSource = Pull(shape: parts.lower.shape) { $0[0] * 10 + 10 }
         let upperSource = Pull(shape: parts.upper.shape) { $0[0] * 2 + $0[1] + 1 }
@@ -93,8 +93,8 @@ struct IndexingPushTests {
             trailing.deallocate()
         }
 
-        let a = Push(shape: Shape<2>([2, 1]), into: leading)
-        let b = Push(shape: Shape<2>([2, 2]), into: trailing)
+        let a = Push(shape: Shape(2, 1), into: leading)
+        let b = Push(shape: Shape(2, 2), into: trailing)
         let sink = concat(a, b, along: 1)
         let source = Pull(shape: sink.shape) { $0[0] * 10 + $0[1] }
         sink.drain(from: source, using: .sequential())
@@ -124,19 +124,19 @@ struct IndexingPushTests {
 
     @Test func shiftedAndSplitValidateTheirRegions() async {
         await #expect(processExitsWith: .failure) {
-            let sink = Push<2, Never, Int>(shape: Shape([2, 3])) { _, _ in }
-            _ = sink.shifted(by: [-1, 0], shape: Shape([1, 1]))
+            let sink = Push<2, Never, Int>(shape: Shape(2, 3)) { _, _ in }
+            _ = sink.shifted(by: Index([-1, 0]), shape: Shape(1, 1))
         }
         await #expect(processExitsWith: .failure) {
-            let sink = Push<2, Never, Int>(shape: Shape([2, 3])) { _, _ in }
-            _ = sink.shifted(by: [1, 2], shape: Shape([2, 2]))
+            let sink = Push<2, Never, Int>(shape: Shape(2, 3)) { _, _ in }
+            _ = sink.shifted(by: Index([1, 2]), shape: Shape(2, 2))
         }
         await #expect(processExitsWith: .failure) {
-            let sink = Push<2, Never, Int>(shape: Shape([2, 3])) { _, _ in }
+            let sink = Push<2, Never, Int>(shape: Shape(2, 3)) { _, _ in }
             _ = sink.split(along: 2, at: 1)
         }
         await #expect(processExitsWith: .failure) {
-            let sink = Push<2, Never, Int>(shape: Shape([2, 3])) { _, _ in }
+            let sink = Push<2, Never, Int>(shape: Shape(2, 3)) { _, _ in }
             _ = sink.split(along: 1, at: 4)
         }
     }

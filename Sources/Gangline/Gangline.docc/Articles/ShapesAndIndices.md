@@ -4,18 +4,29 @@ Work with fixed-rank, row-major multidimensional index domains.
 
 ## Overview
 
-`Index` is an `InlineArray` of integer coordinates whose rank is part of its
-type. `Shape` stores one nonnegative extent for each axis and the checked
+`Index` wraps inline integer coordinates whose rank is part of its type.
+`Shape` stores one nonnegative extent for each axis and the checked
 product of those extents.
 
 ```swift
-let matrix = Shape<2>([2, 3])
+let matrix = Shape(2, 3)
 
 matrix.rank                 // 2
 matrix.size                 // 6
-matrix.linearize([1, 0])    // 3
-matrix.delinearize(5)       // [1, 2]
+matrix.linearize(Index([1, 0]))    // 3
+matrix.delinearize(5)       // Index<2>([1, 2])
 ```
+
+Construct common coordinates with `Index(x)`, `Index(x, y)` or `Index(x, y, z)`.
+`Index([1, 2])` also infers rank two and checks the component count at compile
+time. Construct common shapes with `Shape(n)`, `Shape(m, n)` or
+`Shape(l, m, n)`. Inline-array and Index-based constructors are also supported.
+
+Bare array literals are not Index values. Ordinary literal conformance would
+lose compile-time component-count checking and rank inference; supported Swift
+6.2 compilers can also retain temporary array setup in optimized code. Use the
+constructors instead. `Index` supports equality, hashing and source-like string
+descriptions without allocating coordinate storage.
 
 Axes are ordered from outermost to innermost. Gangline uses row-major order, so
 the last coordinate varies fastest. A shape of `[2, 3]` visits `[0, 0]`,
@@ -23,8 +34,9 @@ the last coordinate varies fastest. A shape of `[2, 3]` visits `[0, 0]`,
 
 ### Scalar and Empty Domains
 
-Rank zero is valid. `Shape<0>([])` has size one and its only index is `[]`,
-representing a scalar computation.
+Rank zero is valid. `Index()` infers `Index<0>`, the sole coordinate of a scalar
+domain. `Shape()` infers `Shape<0>` and has size one. The general
+inline-array spelling `Index([])` is also supported.
 
 An extent may be zero. Any zero extent makes the shape empty with `size == 0`,
 and there is no valid coordinate to linearize or delinearize.
@@ -32,7 +44,7 @@ and there is no valid coordinate to linearize or delinearize.
 Use `Shape.contains(_:)` when a coordinate must be validated without trapping.
 It returns `false` for negative and out-of-range components and for every
 coordinate of an empty shape. The rank-zero scalar shape contains its sole
-coordinate, `[]`.
+coordinate, `Index()`.
 
 ### Preconditions and External Data
 

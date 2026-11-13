@@ -20,14 +20,14 @@ import Testing
 struct MutableStorageViewTests {
     @Test func copiesShareLiveStorage() {
         let storage = TestStorage(repeating: 0, count: 6)
-        let view = storage.view(shape: Shape<2>([2, 3]))
+        let view = storage.view(shape: Shape(2, 3))
         let copy = view
 
-        #expect(view.shape == Shape<2>([2, 3]))
-        copy.sink.consume(42, at: [1, 2])
-        #expect(view.source.produce(at: [1, 2]) == 42)
-        view.sink.consume(17, at: [0, 1])
-        #expect(copy.source.produce(at: [0, 1]) == 17)
+        #expect(view.shape == Shape(2, 3))
+        copy.sink.consume(42, at: Index([1, 2]))
+        #expect(view.source.produce(at: Index([1, 2])) == 42)
+        view.sink.consume(17, at: Index([0, 1]))
+        #expect(copy.source.produce(at: Index([0, 1])) == 17)
     }
 
     @Test func extractedSourceRetainsItsOwner() {
@@ -35,11 +35,11 @@ struct MutableStorageViewTests {
         var source: Pull<1, Never, Int>? = {
             let storage = TestStorage(repeating: 42, count: 1)
             owner = storage
-            return storage.view(shape: Shape([1])).source
+            return storage.view(shape: Shape(1)).source
         }()
 
         #expect(owner != nil)
-        #expect(source?.produce(at: [0]) == 42)
+        #expect(source?.produce(at: Index([0])) == 42)
         source = nil
         #expect(owner == nil)
     }
@@ -49,27 +49,27 @@ struct MutableStorageViewTests {
         var sink: Push<1, Never, Int>? = {
             let storage = TestStorage(repeating: 0, count: 1)
             owner = storage
-            return storage.view(shape: Shape([1])).sink
+            return storage.view(shape: Shape(1)).sink
         }()
 
         #expect(owner != nil)
-        sink?.consume(42, at: [0])
+        sink?.consume(42, at: Index([0]))
         #expect(owner?[0] == 42)
         sink = nil
         #expect(owner == nil)
     }
 
     @Test func supportsEmptyAndScalarViews() {
-        let empty = TestStorage(repeating: 0, count: 0).view(shape: Shape<2>([0, 4]))
-        #expect(empty.shape == Shape<2>([0, 4]))
+        let empty = TestStorage(repeating: 0, count: 0).view(shape: Shape(0, 4))
+        #expect(empty.shape == Shape(0, 4))
 
-        let scalar = TestStorage(repeating: 0, count: 1).view(shape: Shape<0>([]))
-        scalar.sink.consume(42, at: [])
-        #expect(scalar.source.produce(at: []) == 42)
+        let scalar = TestStorage(repeating: 0, count: 1).view(shape: Shape())
+        scalar.sink.consume(42, at: Index([]))
+        #expect(scalar.source.produce(at: Index([])) == 42)
     }
 
     @Test func permitsDisjointWritesAndReuseAfterJoin() async {
-        let shape = Shape<2>([16, 16])
+        let shape = Shape(16, 16)
         let view = TestStorage(repeating: -1, count: shape.size).view(shape: shape)
         let input = indices(shape: shape).map { shape.linearize($0) }
 
@@ -84,8 +84,8 @@ struct MutableStorageViewTests {
 
     @Test func rejectsMismatchedShapesEvenWithEqualElementCounts() async {
         await #expect(processExitsWith: .failure) {
-            let source = fill(shape: Shape<2>([2, 3]), repeating: 0)
-            let sink: Push<2, Never, Int> = discard(shape: Shape<2>([3, 2]))
+            let source = fill(shape: Shape(2, 3), repeating: 0)
+            let sink: Push<2, Never, Int> = discard(shape: Shape(3, 2))
             _ = MutableStorageView(source: source, sink: sink)
         }
     }

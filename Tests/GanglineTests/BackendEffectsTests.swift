@@ -94,7 +94,7 @@ private extension AsynchronousBackend {
 }
 
 private func checkedEffectSource() -> Pull<1, EffectBodyFailure, Int> {
-    Pull(shape: Shape([3])) { index throws(EffectBodyFailure) in
+    Pull(shape: Shape(3)) { index throws(EffectBodyFailure) in
         if index[0] == 1 {
             throw .rejected
         }
@@ -126,7 +126,7 @@ private func asyncCombinedFailure() async throws(ExecutionError<EffectBodyFailur
 @Suite("Backend execution effects")
 struct BackendEffectsTests {
     @Test func synchronousTerminalsNeedNeitherTaskNorTry() {
-        let source = Pull(shape: Shape<3>([2, 2, 2])) { $0[0] * 4 + $0[1] * 2 + $0[2] }
+        let source = Pull(shape: Shape(2, 2, 2)) { $0[0] * 4 + $0[1] * 2 + $0[2] }
         #expect(Array(source, using: .sequential()) == Array(0 ..< 8))
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 8)
         defer { buffer.deinitialize(); buffer.deallocate() }
@@ -140,8 +140,8 @@ struct BackendEffectsTests {
         let source = Pull(from: [1, 2, 3, 4, 5])
         let scratch = TestStorage(repeating: 0, count: treeReductionScratchCount(5))
         let output = TestStorage(repeating: 0, count: 1)
-        source.reduceTree(0, +, into: output.view(shape: Shape<0>([])).sink,
-                          scratch: scratch.view(shape: Shape([scratch.count])), using: .sequential())
+        source.reduceTree(0, +, into: output.view(shape: Shape()).sink,
+                          scratch: scratch.view(shape: Shape(scratch.count)), using: .sequential())
         #expect(output[0] == 15)
     }
 
@@ -171,7 +171,7 @@ struct BackendEffectsTests {
     @Test func explicitContextSharedAcrossPolicies() throws {
         let context = EffectContext(failLaunch: false)
         #expect(try Array(Pull(from: [1]), using: .effectSync(), with: context) == [1])
-        let checked = Pull<1, EffectBodyFailure, Int>(shape: Shape([1])) { _ in 2 }
+        let checked = Pull<1, EffectBodyFailure, Int>(shape: Shape(1)) { _ in 2 }
         #expect(try Array(checked, using: .effectSync(), with: context) == [2])
     }
 }

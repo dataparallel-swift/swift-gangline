@@ -31,8 +31,8 @@ struct ScatterTests {
             buffer.deallocate()
         }
 
-        let sink = scatter(into: Push(into: buffer), shape: Shape<1>([4])) { index in
-            [3 - index[0]]
+        let sink = scatter(into: Push(into: buffer), shape: Shape(4)) { index in
+            Index(3 - index[0])
         }
         sink.drain(from: Pull(from: [1, 2, 3, 4]), using: .sequential())
 
@@ -47,16 +47,16 @@ struct ScatterTests {
             buffer.deallocate()
         }
 
-        let destination = Push(shape: Shape<1>([4]), into: buffer)
-        let sink = scatter(into: destination, shape: Shape<2>([2, 2])) { index in
-            [index[1] * 2 + index[0]]
+        let destination = Push(shape: Shape(4), into: buffer)
+        let sink = scatter(into: destination, shape: Shape(2, 2)) { index in
+            Index(index[1] * 2 + index[0])
         }
         let source = Pull(shape: sink.shape) { index in
             index[0] * 10 + index[1]
         }
         sink.drain(from: source, using: .sequential())
 
-        #expect(sink.shape == Shape<2>([2, 2]))
+        #expect(sink.shape == Shape(2, 2))
         #expect(Array(buffer) == [0, 10, 1, 11])
     }
 
@@ -69,7 +69,7 @@ struct ScatterTests {
             buffer.deallocate()
         }
 
-        let sink = scatter(into: Push(into: buffer), shape: Shape<1>([4])) { index in
+        let sink = scatter(into: Push(into: buffer), shape: Shape(4)) { index in
             mappings.withLock { $0 += 1 }
             return index[0].isMultiple(of: 2) ? index : nil
         }
@@ -81,8 +81,8 @@ struct ScatterTests {
     }
 
     @Test func indexMappingMayThrowSharedFailure() {
-        let destination = Push<1, ScatterFailure, Int>(shape: Shape([3])) { _, _ in }
-        let sink = scatter(into: destination, shape: Shape<1>([3])) {
+        let destination = Push<1, ScatterFailure, Int>(shape: Shape(3)) { _, _ in }
+        let sink = scatter(into: destination, shape: Shape(3)) {
             (index: Index<1>) throws(ScatterFailure) -> Index<1>? in
             if index[0] == 1 {
                 throw .rejected(index[0])
@@ -91,24 +91,24 @@ struct ScatterTests {
         }
 
         #expect(throws: ScatterFailure.rejected(1)) {
-            try sink.consume(7, at: [1])
+            try sink.consume(7, at: Index([1]))
         }
     }
 
     @Test func preservesDestinationFailure() {
-        let destination = Push<1, ScatterFailure, Int>(shape: Shape([3])) {
+        let destination = Push<1, ScatterFailure, Int>(shape: Shape(3)) {
             (index: Index<1>, _: Int) throws(ScatterFailure) in
             if index[0] == 2 {
                 throw .rejected(index[0])
             }
         }
-        let sink = scatter(into: destination, shape: Shape<1>([3])) {
+        let sink = scatter(into: destination, shape: Shape(3)) {
             (index: Index<1>) throws(ScatterFailure) -> Index<1>? in
-            [2 - index[0]]
+            Index(2 - index[0])
         }
 
         #expect(throws: ScatterFailure.rejected(2)) {
-            try sink.consume(7, at: [0])
+            try sink.consume(7, at: Index([0]))
         }
     }
 }

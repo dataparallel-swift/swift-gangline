@@ -55,7 +55,7 @@ public extension Pull where Rank == 1 {
             range.lowerBound >= 0 && range.upperBound <= shape.extent[0],
             "slice range must be within the source shape"
         )
-        return slice(from: [range.lowerBound], shape: Shape([range.count]))
+        return slice(from: Index([range.lowerBound]), shape: Shape(range.count))
     }
 }
 
@@ -91,6 +91,6 @@ public extension Push where Rank == 1 {
     @inlinable
     func shifted(by offset: Int, count: Int) -> Push<1, Failure, Element> {
         precondition(count >= 0, "shifted sink count must be non-negative")
-        return shifted(by: [offset], shape: Shape([count]))
+        return shifted(by: Index([offset]), shape: Shape(count))
     }
 }

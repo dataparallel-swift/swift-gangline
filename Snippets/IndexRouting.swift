@@ -24,11 +24,11 @@ func indexRouting() -> (
     reversedRows: [Int],
     stacked: [Int]
 ) {
-    let matrix = Pull(shape: Shape<2>([3, 4])) { index in
+    let matrix = Pull(shape: Shape(3, 4)) { index in
         index[0] * 10 + index[1]
     }
 
-    let center = matrix.slice(from: [1, 1], shape: Shape([2, 2]))
+    let center = matrix.slice(from: Index([1, 1]), shape: Shape(2, 2))
     let columns = matrix.transposed()
     let reversedRows = matrix.reversed(along: 0)
     let stacked = concat(center, center, along: 0)

@@ -19,7 +19,7 @@ import Testing
 @Suite("Reverse")
 struct ReverseTests {
     @Test func pullReversesOneSelectedAxis() {
-        let source = Pull(shape: Shape<2>([2, 3])) {
+        let source = Pull(shape: Shape(2, 3)) {
             $0[0] * 10 + $0[1]
         }
         let result = source.reversed(along: 1)
@@ -36,7 +36,7 @@ struct ReverseTests {
             buffer.deallocate()
         }
 
-        let sink = Push(shape: Shape<2>([2, 3]), into: buffer).reversed(along: 0)
+        let sink = Push(shape: Shape(2, 3), into: buffer).reversed(along: 0)
         sink.drain(from: Pull(from: [1, 2, 3, 4, 5, 6]).reshape(to: sink.shape), using: .sequential())
 
         #expect(Array(buffer) == [4, 5, 6, 1, 2, 3])
@@ -59,11 +59,11 @@ struct ReverseTests {
 
     @Test func axisMustBeWithinTheRank() async {
         await #expect(processExitsWith: .failure) {
-            let source = Pull(shape: Shape<2>([2, 3])) { _ in 0 }
+            let source = Pull(shape: Shape(2, 3)) { _ in 0 }
             _ = source.reversed(along: -1)
         }
         await #expect(processExitsWith: .failure) {
-            let sink = Push<2, Never, Int>(shape: Shape([2, 3])) { _, _ in }
+            let sink = Push<2, Never, Int>(shape: Shape(2, 3)) { _, _ in }
             _ = sink.reversed(along: 2)
         }
     }

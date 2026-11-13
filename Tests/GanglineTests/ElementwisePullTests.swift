@@ -20,7 +20,7 @@ import Testing
 @Suite("Element-wise Pull combinators")
 struct ElementwisePullTests {
     @Test func mapPreservesShapeAndTransformsElementType() {
-        let source = Pull(shape: Shape<2>([2, 2])) { ix in
+        let source = Pull(shape: Shape(2, 2)) { ix in
             ix[0] * 10 + ix[1]
         }
 
@@ -32,7 +32,7 @@ struct ElementwisePullTests {
 
     @Test func mapIsLazy() {
         let evaluations = Mutex(0)
-        let source = Pull(shape: Shape<1>([3])) { ix in
+        let source = Pull(shape: Shape(3)) { ix in
             evaluations.withLock { $0 += 1 }
             return ix[0]
         }
@@ -45,7 +45,7 @@ struct ElementwisePullTests {
     }
 
     @Test func zipThenMapCombinesTwoAndThreeSources() {
-        let shape = Shape<2>([2, 2])
+        let shape = Shape(2, 2)
         let a = Pull(shape: shape) { $0[0] * 10 + $0[1] }
         let b = Pull(shape: shape) { _ in 100 }
         let c = Pull(shape: shape) { _ in 1000 }
@@ -61,7 +61,7 @@ struct ElementwisePullTests {
 
     @Test func zipAndExplicitProjectionsProvideLazyTupleViews() {
         let evaluations = Mutex(0)
-        let pairs = Pull(shape: Shape<1>([3])) { ix in
+        let pairs = Pull(shape: Shape(3)) { ix in
             evaluations.withLock { $0 += 1 }
             return (ix[0], ix[0] * 10)
         }
@@ -78,10 +78,10 @@ struct ElementwisePullTests {
     }
 
     @Test func combinatorsHandleScalarAndEmptyShapes() {
-        let scalar = Pull(shape: Shape<0>([])) { _ in 21 }.map { $0 * 2 }
+        let scalar = Pull(shape: Shape()) { _ in 21 }.map { $0 * 2 }
         let empty = zip(
-            Pull(shape: Shape<1>([0])) { _ in 1 },
-            Pull(shape: Shape<1>([0])) { _ in 2 }
+            Pull(shape: Shape(0)) { _ in 1 },
+            Pull(shape: Shape(0)) { _ in 2 }
         ).map { $0 + $1 }
 
         #expect(Array(scalar, using: .sequential()) == [42])
@@ -90,8 +90,8 @@ struct ElementwisePullTests {
 
     @Test func zipRequiresExactShapeEquality() async {
         await #expect(processExitsWith: .failure) {
-            let a = Pull(shape: Shape<2>([2, 3])) { _ in 1 }
-            let b = Pull(shape: Shape<2>([3, 2])) { _ in 2 }
+            let a = Pull(shape: Shape(2, 3)) { _ in 1 }
+            let b = Pull(shape: Shape(3, 2)) { _ in 2 }
             _ = zip(a, b)
         }
     }

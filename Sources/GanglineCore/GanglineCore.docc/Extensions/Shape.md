@@ -4,7 +4,10 @@
 
 ### Defining a Domain
 
+- ``GanglineCore/Shape/init()``
 - ``GanglineCore/Shape/init(_:)``
+- ``GanglineCore/Shape/init(_:_:)``
+- ``GanglineCore/Shape/init(_:_:_:)``
 - ``GanglineCore/Shape/extent``
 - ``GanglineCore/Shape/rank``
 - ``GanglineCore/Shape/size``

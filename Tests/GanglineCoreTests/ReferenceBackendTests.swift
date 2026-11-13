@@ -30,10 +30,10 @@ struct ReferenceBackendTests {
     @Test func taskGroupHandlesScalarAndEmptyShapes() async {
         let visits = Atomic(0)
 
-        await ReferenceTaskGroupBackend<Never>.parallelFor(Shape<0>([])) { _ in
+        await ReferenceTaskGroupBackend<Never>.parallelFor(Shape()) { _ in
             visits.wrappingAdd(1, ordering: .relaxed)
         }
-        await ReferenceTaskGroupBackend<Never>.parallelFor(Shape<2>([4, 0])) { _ in
+        await ReferenceTaskGroupBackend<Never>.parallelFor(Shape(4, 0)) { _ in
             visits.wrappingAdd(1, ordering: .relaxed)
         }
 
@@ -46,7 +46,7 @@ struct ReferenceBackendTests {
         // Each index has its own task; cancelling one must not cancel its
         // siblings or parent. No simultaneous execution is required.
         let parentWasCancelled = await Task.detached {
-            await ReferenceTaskGroupBackend<Never>.parallelFor(Shape<1>([64])) { index in
+            await ReferenceTaskGroupBackend<Never>.parallelFor(Shape(64)) { index in
                 if index[0] == 0 {
                     withUnsafeCurrentTask { $0?.cancel() }
                 }
@@ -67,7 +67,7 @@ struct ReferenceBackendTests {
         await #expect(
             throws: ReferenceBodyFailure.stopped(7)
         ) {
-            try await ReferenceTaskGroupBackend<ReferenceBodyFailure>.parallelFor(Shape<1>([32])) {
+            try await ReferenceTaskGroupBackend<ReferenceBodyFailure>.parallelFor(Shape(32)) {
                 (index: Index<1>) throws(ReferenceBodyFailure) in
                 if index[0] == 7 {
                     throw .stopped(index[0])
@@ -77,7 +77,7 @@ struct ReferenceBackendTests {
     }
 
     @Test func concurrentPullTerminalsWriteDisjointBufferElements() async {
-        let shape = Shape<2>([32, 32])
+        let shape = Shape(32, 32)
         let source = Pull(shape: shape) { index in
             index[0] * shape.extent[1] + index[1]
         }
@@ -108,7 +108,7 @@ struct ReferenceBackendTests {
     }
 
     @Test func concurrentPushTerminalsWriteDisjointBufferElements() async {
-        let shape = Shape<2>([32, 32])
+        let shape = Shape(32, 32)
         let source = Pull(shape: shape) { index in
             index[0] * shape.extent[1] + index[1]
         }

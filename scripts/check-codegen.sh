@@ -3,7 +3,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SCRATCH_PATH="${GANGLINE_CODEGEN_SCRATCH_PATH:-${ROOT_DIR}/.build/codegen}"
+SCRATCH_PATH="${SWIFT_SCRATCH_PATH:-${GANGLINE_CODEGEN_SCRATCH_PATH:-${ROOT_DIR}/.build/codegen}}"
 MODULE_CACHE_PATH="${SCRATCH_PATH}/module-cache"
 FIXTURE_MODULE_PATH="${SCRATCH_PATH}/GanglineCodegenFixtures.swiftmodule"
 IR_PATH="${SCRATCH_PATH}/GanglineCodegen.ll"
@@ -51,6 +51,19 @@ swiftc \
   "${ROOT_DIR}/Benchmarks/Codegen/Probes.swift" \
   -o "${IR_PATH}"
 
+swiftc -swift-version 6 -typecheck -module-cache-path "${MODULE_CACHE_PATH}" \
+  -I "${MODULE_PATH}" "${ROOT_DIR}/Benchmarks/Codegen/IndexConstructors.swift"
+for variant in BARE_LITERAL WRONG_INLINE_COUNT WRONG_RANK_ZERO WRONG_RANK_ONE WRONG_RANK_TWO \
+  WRONG_RANK_THREE WRONG_SHAPE_COUNT WRONG_SHAPE_RANK; do
+  if swiftc -swift-version 6 -typecheck -module-cache-path "${MODULE_CACHE_PATH}" \
+    -I "${MODULE_PATH}" -D "${variant}" "${ROOT_DIR}/Benchmarks/Codegen/IndexConstructors.swift" \
+    >"${SCRATCH_PATH}/${variant}.log" 2>&1; then
+    printf 'Index constructor check unexpectedly accepted %s\n' "${variant}" >&2
+    exit 1
+  fi
+  grep -q 'error:' "${SCRATCH_PATH}/${variant}.log"
+done
+
 extract_function() {
   local marker="$1"
   sed -n "/define .*@${marker}(/,/^}/p" "${IR_PATH}"
@@ -69,6 +82,9 @@ fail() {
 
 VISIBLE_INDEX_IR="$(extract_function gangline_codegen_index_visible)"
 CROSS_MODULE_INDEX_IR="$(extract_function gangline_codegen_index_cross_module)"
+SCALAR_INDEX_IR="$(extract_function gangline_codegen_index_scalar)"
+VECTOR_INDEX_IR="$(extract_function gangline_codegen_index_vector)"
+VOLUME_INDEX_IR="$(extract_function gangline_codegen_index_volume)"
 VISIBLE_PIPELINE_IMPLEMENTATION_IR="$(extract_mangled_function visiblePipeliney)"
 VISIBLE_PIPELINE_IR="$(
   extract_function gangline_codegen_visible_pipeline
@@ -106,6 +122,19 @@ fi
 if grep -Eq 'alloca|llvm\.memcpy|swift_allocObject' <<<"${CROSS_MODULE_INDEX_IR}"; then
   fail "the cross-module Index<2> call retained aggregate storage or allocation"
 fi
+
+for body in "${SCALAR_INDEX_IR}" "${VECTOR_INDEX_IR}" "${VOLUME_INDEX_IR}"; do
+  [[ -n "${body}" ]] || fail "rank-zero/one/three Index probe marker is missing"
+  if grep -Eq 'alloca|llvm\.memcpy|swift_allocObject' <<<"${body}"; then
+    fail "rank-zero/one/three Index retained aggregate storage or allocation"
+  fi
+done
+grep -Eq 'call swiftcc i64 .*crossModuleScalarIndex.*\(\)' <<<"${SCALAR_INDEX_IR}" \
+  || fail "rank-zero Index was not erased at the opaque call boundary"
+grep -Eq 'call swiftcc i64 .*crossModuleVectorIndex.*\(i64' <<<"${VECTOR_INDEX_IR}" \
+  || fail "rank-one Index was not passed as a scalar Int"
+grep -Eq 'call swiftcc i64 .*crossModuleVolumeIndex.*\(i64[^,]*, i64[^,]*, i64' <<<"${VOLUME_INDEX_IR}" \
+  || fail "rank-three Index was not passed as three scalar Ints"
 
 if grep -Eq 'call [^@]* %[[:alnum:]_.]+\(' <<<"${VISIBLE_PIPELINE_IR}"; then
   fail "the visible pointwise pipeline retained an indirect call"
@@ -163,9 +192,12 @@ done
 
 printf 'codegen checks passed\n'
 printf '  Index<2>: scalarized in visible and opaque cross-module calls\n'
+printf '  Index ranks zero/one/three: erased or scalar opaque-call arguments, no aggregate storage\n'
 printf '  visible pointwise pipeline: no indirect calls or closure allocation\n'
 printf '  synchronous terminal: visible output loop, no indirect calls or closure ownership overhead\n'
 printf '  synchronous Array: %s\n' "${ARRAY_NOTE}"
 printf '  synchronous reductions: %s\n' "${REDUCTION_NOTE}"
 printf '  opaque pointwise pipeline: %s indirect call(s), reported only\n' "${OPAQUE_INDIRECT_CALLS}"
 printf '  optimized IR: %s\n' "${IR_PATH}"
+printf '  Index/Shape constructors: inferred ranks and eight expected compile-time rejections\n'
+SWIFT_SCRATCH_PATH="${SCRATCH_PATH}/index-workloads" bash "${ROOT_DIR}/scripts/check-index-codegen.sh"

@@ -192,7 +192,7 @@ struct ArrayTests {
     @Test(arguments: [0, 1, 7, 64])
     func synchronousInitOwnsOutOfOrderElements(_ count: Int) throws {
         let lifetime = LifetimeState()
-        let source = Pull(shape: Shape([count])) { TrackedElement($0[0], lifetime: lifetime) }
+        let source = Pull(shape: Shape(count)) { TrackedElement($0[0], lifetime: lifetime) }
         var values: [TrackedElement]? = try Array(
             source, using: ArraySynchronousBackend<BackendErrors<ArrayBackendFailure>>()
         )
@@ -209,7 +209,7 @@ struct ArrayTests {
     @Test(arguments: [1, 2, 7, 64])
     func synchronousInitDestroysSparseSlotsOnBackendFailure(_ count: Int) {
         let lifetime = LifetimeState()
-        let source = Pull(shape: Shape([count])) { TrackedElement($0[0], lifetime: lifetime) }
+        let source = Pull(shape: Shape(count)) { TrackedElement($0[0], lifetime: lifetime) }
 
         #expect(throws: ArrayBackendFailure.unavailable) {
             _ = try Array(source, using: ArraySynchronousBackend<BackendErrors<ArrayBackendFailure>>(), with: .partial)
@@ -223,7 +223,7 @@ struct ArrayTests {
         let count = 64
         let stoppedAt = 17
         let lifetime = LifetimeState()
-        let source = Pull<1, SourceFailure, TrackedElement>(shape: Shape([count])) {
+        let source = Pull<1, SourceFailure, TrackedElement>(shape: Shape(count)) {
             index throws(SourceFailure) in
             if index[0] == stoppedAt {
                 throw .stopped(stoppedAt)
@@ -240,7 +240,7 @@ struct ArrayTests {
     }
 
     @Test func synchronousBitwiseInitPreservesPartialBackendFailure() {
-        let source = Pull(shape: Shape([7])) { BitwiseValue(value: $0[0]) }
+        let source = Pull(shape: Shape(7)) { BitwiseValue(value: $0[0]) }
 
         #expect(throws: ArrayBackendFailure.unavailable) {
             _ = try Array(source, using: ArraySynchronousBackend<BackendErrors<ArrayBackendFailure>>(), with: .partial)
@@ -249,8 +249,8 @@ struct ArrayTests {
 
     @Test func synchronousEmptyInitSkipsBackendForBothPaths() throws {
         let lifetime = LifetimeState()
-        let source = Pull(shape: Shape([0])) { TrackedElement($0[0], lifetime: lifetime) }
-        let bitwise = Pull(shape: Shape([0])) { BitwiseValue(value: $0[0]) }
+        let source = Pull(shape: Shape(0)) { TrackedElement($0[0], lifetime: lifetime) }
+        let bitwise = Pull(shape: Shape(0)) { BitwiseValue(value: $0[0]) }
         let backend = ArraySynchronousBackend<BackendErrors<ArrayBackendFailure>>()
 
         #expect(try Array(source, using: backend, with: .reject).isEmpty)
@@ -261,7 +261,7 @@ struct ArrayTests {
 
     @Test func synchronousLaunchFailureDoesNotProduceElements() {
         let lifetime = LifetimeState()
-        let source = Pull(shape: Shape([7])) { TrackedElement($0[0], lifetime: lifetime) }
+        let source = Pull(shape: Shape(7)) { TrackedElement($0[0], lifetime: lifetime) }
 
         #expect(throws: ArrayBackendFailure.unavailable) {
             _ = try Array(source, using: ArraySynchronousBackend<BackendErrors<ArrayBackendFailure>>(), with: .reject)
@@ -271,7 +271,7 @@ struct ArrayTests {
     }
 
     @Test func initFromPullMaterializesInRowMajorOrder() {
-        let pull = Pull(shape: Shape<2>([2, 3])) { ix in
+        let pull = Pull(shape: Shape(2, 3)) { ix in
             ix[0] * 10 + ix[1]
         }
 
@@ -293,7 +293,7 @@ struct ArrayTests {
 
     @Test func nontrivialInitUsesExplicitBackendContext() async throws {
         let lifetime = LifetimeState()
-        let source = Pull(shape: Shape([2])) { index in
+        let source = Pull(shape: Shape(2)) { index in
             TrackedElement(index[0], lifetime: lifetime)
         }
 
@@ -313,7 +313,7 @@ struct ArrayTests {
     }
 
     @Test func initMaterializesCustomBitwiseCopyableElements() {
-        let source = Pull(shape: Shape([3])) { BitwiseValue(value: $0[0] * 10) }
+        let source = Pull(shape: Shape(3)) { BitwiseValue(value: $0[0] * 10) }
 
         let values = Array(source, using: .sequential())
 
@@ -321,9 +321,9 @@ struct ArrayTests {
     }
 
     @Test func initEmptySourceSkipsScratchAndBackendForBothPaths() async {
-        let bitwise = Pull(shape: Shape<1>([0])) { _ in 42 }
+        let bitwise = Pull(shape: Shape(0)) { _ in 42 }
         let lifetime = LifetimeState()
-        let nontrivial = Pull(shape: Shape<1>([0])) { index in
+        let nontrivial = Pull(shape: Shape(0)) { index in
             TrackedElement(index[0], lifetime: lifetime)
         }
 
@@ -337,7 +337,7 @@ struct ArrayTests {
     }
 
     @Test func initFromPullPropagatesTypedSourceFailure() {
-        let source = Pull<1, SourceFailure, Int>(shape: Shape([3])) { (ix: Index<1>) throws(SourceFailure) -> Int in
+        let source = Pull<1, SourceFailure, Int>(shape: Shape(3)) { (ix: Index<1>) throws(SourceFailure) -> Int in
             if ix[0] == 1 {
                 throw SourceFailure.stopped(ix[0])
             }
@@ -350,7 +350,7 @@ struct ArrayTests {
     }
 
     @Test func initFromNonthrowingPullExposesOnlyBackendFailure() async {
-        let source = Pull(shape: Shape([1])) { _ in 42 }
+        let source = Pull(shape: Shape(1)) { _ in 42 }
 
         await #expect(throws: ArrayBackendFailure.unavailable) {
             let _: [Int] = try await Array(source, using: .failing())
@@ -358,7 +358,7 @@ struct ArrayTests {
     }
 
     @Test func initPreservesBothFailureChannelsWhenBothCanFail() async {
-        let source = Pull<1, SourceFailure, Int>(shape: Shape([1])) { _ in 42 }
+        let source = Pull<1, SourceFailure, Int>(shape: Shape(1)) { _ in 42 }
 
         await #expect(throws: ExecutionError<SourceFailure, ArrayBackendFailure>.backend(.unavailable)) {
             let _: [Int] = try await Array(source, using: .failing())
@@ -367,7 +367,7 @@ struct ArrayTests {
 
     @Test func initMovesNontrivialElementsIntoArrayStorage() {
         let lifetime = LifetimeState()
-        let source = Pull(shape: Shape<1>([3])) { index in
+        let source = Pull(shape: Shape(3)) { index in
             TrackedElement(index[0], lifetime: lifetime)
         }
 
@@ -384,7 +384,7 @@ struct ArrayTests {
 
     @Test func initDestroysInitializedElementsAfterFailure() {
         let lifetime = LifetimeState()
-        let source = Pull<1, SourceFailure, TrackedElement>(shape: Shape([4])) {
+        let source = Pull<1, SourceFailure, TrackedElement>(shape: Shape(4)) {
             (index: Index<1>) throws(SourceFailure) -> TrackedElement in
             if index[0] == 2 {
                 throw .stopped(index[0])
@@ -403,7 +403,7 @@ struct ArrayTests {
     @Test func concurrentInitMovesAndDestroysEveryNontrivialElementExactlyOnce() async {
         let count = 64
         let lifetime = LifetimeState()
-        let source = Pull(shape: Shape<1>([count])) { index in
+        let source = Pull(shape: Shape(count)) { index in
             TrackedElement(index[0], lifetime: lifetime)
         }
 
@@ -422,7 +422,7 @@ struct ArrayTests {
         let count = 64
         let stoppedAt = 17
         let lifetime = LifetimeState()
-        let source = Pull<1, SourceFailure, TrackedElement>(shape: Shape([count])) {
+        let source = Pull<1, SourceFailure, TrackedElement>(shape: Shape(count)) {
             (index: Index<1>) throws(SourceFailure) -> TrackedElement in
             if index[0] == stoppedAt {
                 throw .stopped(index[0])
@@ -442,7 +442,7 @@ struct ArrayTests {
     @Test func concurrentInitCleansUpPartialProgressBeforeBackendFailure() async {
         let count = 64
         let lifetime = LifetimeState()
-        let source = Pull(shape: Shape<1>([count])) { index in
+        let source = Pull(shape: Shape(count)) { index in
             TrackedElement(index[0], lifetime: lifetime)
         }
 

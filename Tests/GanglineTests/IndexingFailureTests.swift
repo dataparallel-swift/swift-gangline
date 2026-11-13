@@ -25,7 +25,7 @@ struct IndexingFailureTests {
     @Test func gatherIndexMappingMayThrowSharedFailure() {
         let source = Pull(from: [10, 20, 30])
             .setFailureType(to: IndexingFailure.self)
-        let gathered = gather(source, shape: Shape<1>([3])) {
+        let gathered = gather(source, shape: Shape(3)) {
             (index: Index<1>) throws(IndexingFailure) -> Index<1> in
             if index[0] == 1 {
                 throw .rejected(index[0])
@@ -39,14 +39,14 @@ struct IndexingFailureTests {
     }
 
     @Test func slicePreservesSourceFailure() {
-        let source = Pull<2, IndexingFailure, Int>(shape: Shape([2, 2])) {
+        let source = Pull<2, IndexingFailure, Int>(shape: Shape(2, 2)) {
             (index: Index<2>) throws(IndexingFailure) -> Int in
             if index[0] == 1 && index[1] == 1 {
                 throw .rejected(11)
             }
             return index[0] * 10 + index[1]
         }
-        let sliced = source.slice(from: [1, 1], shape: Shape([1, 1]))
+        let sliced = source.slice(from: Index([1, 1]), shape: Shape(1, 1))
 
         #expect(throws: IndexingFailure.rejected(11)) {
             let _: [Int] = try Array(sliced, using: .sequential())
@@ -54,16 +54,16 @@ struct IndexingFailureTests {
     }
 
     @Test func shiftedPreservesDestinationFailure() {
-        let destination = Push<2, IndexingFailure, Int>(shape: Shape([2, 2])) {
+        let destination = Push<2, IndexingFailure, Int>(shape: Shape(2, 2)) {
             (index: Index<2>, _: Int) throws(IndexingFailure) in
             if index[0] == 1 && index[1] == 1 {
                 throw .rejected(11)
             }
         }
-        let shifted = destination.shifted(by: [1, 1], shape: Shape([1, 1]))
+        let shifted = destination.shifted(by: Index([1, 1]), shape: Shape(1, 1))
 
         #expect(throws: IndexingFailure.rejected(11)) {
-            try shifted.consume(0, at: [0, 0])
+            try shifted.consume(0, at: Index([0, 0]))
         }
     }
 }

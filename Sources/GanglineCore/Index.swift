@@ -19,20 +19,132 @@
 /// outermost axis to the innermost axis.
 ///
 /// ```swift
-/// let index: Index<2> = [1, 2]        // row 1, column 2
-/// let shape = Shape<2>([3, 4])        // 3 rows, 4 columns
+/// let index = Index(1, 2)             // row 1, column 2
+/// let shape = Shape(3, 4)        // 3 rows, 4 columns
 /// shape.linearize(index)              // 6
 /// ```
 ///
 /// `Shape` uses row-major order. That means the last component is the
-/// fast-varying component: for `Shape<2>([2, 3])`, row-major traversal visits
+/// fast-varying component: for `Shape(2, 3)`, row-major traversal visits
 /// `[0, 0]`, `[0, 1]`, `[0, 2]`, `[1, 0]`, `[1, 1]`, `[1, 2]`.
 ///
-/// Rank zero is valid. `Index<0>` is `[]`, the single coordinate of a scalar
+/// Rank zero is valid. `Index()` is the single coordinate of a scalar
 /// `Shape<0>`.
 ///
 /// Supported optimized toolchains scalarize representative low-rank indexes to
 /// regular `Int` values, including across an opaque function boundary. This is
 /// compiler behavior rather than a semantic guarantee; the repository's
 /// optimized-IR checks protect the cases on which Gangline currently relies.
-public typealias Index<let Rank: Int> = InlineArray<Rank, Int>
+///
+/// `Index([1, 2])` uses an inline-array literal, whose length is checked at
+/// compile time and can infer the rank. Bare array literals are intentionally
+/// unsupported: ordinary literal conformance loses static length checking and
+/// rank inference, and Swift 6.2 can retain temporary array setup even under
+/// optimization. Reconsider it separately when the compiler support floor changes.
+@frozen
+public struct Index<let Rank: Int>: Sendable, BitwiseCopyable {
+    /// Frozen inline storage lets external clients scalarize fixed-rank indices.
+    @usableFromInline
+    var _components: InlineArray<Rank, Int>
+
+    /// Creates an index from inline components, preserving static rank inference.
+    @inlinable
+    public init(_ components: InlineArray<Rank, Int>) {
+        _components = components
+    }
+
+    /// Creates an index with the same value in every component.
+    @inlinable
+    public init(repeating value: Int) {
+        _components = InlineArray(repeating: value)
+    }
+
+    /// Creates components in axis order using `next`.
+    @inlinable
+    public init<E: Error>(_ next: (Int) throws(E) -> Int) throws(E) {
+        _components = try InlineArray(next)
+    }
+
+    /// The number of components in this index.
+    @inlinable
+    public var count: Int {
+        Rank
+    }
+
+    /// Reads or updates the component at an axis in `0..<Rank`.
+    @inlinable
+    public subscript(axis: Int) -> Int {
+        // Forward component access; get/set wrappers inhibit fusion on Swift 6.4.
+        _read { yield _components[axis] }
+        _modify { yield &_components[axis] }
+    }
+}
+
+extension Index: Equatable {
+    /// Returns whether every component is equal.
+    @inlinable
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        for axis in 0 ..< Rank {
+            if lhs[axis] != rhs[axis] {
+                return false
+            }
+        }
+        return true
+    }
+}
+
+extension Index: Hashable {
+    /// Hashes components in axis order.
+    @inlinable
+    public func hash(into hasher: inout Hasher) {
+        for axis in 0 ..< Rank {
+            hasher.combine(self[axis])
+        }
+    }
+}
+
+extension Index: CustomStringConvertible {
+    /// A source-like representation of this index.
+    public var description: String {
+        var result = "Index<\(Rank)>(["
+        for axis in 0 ..< Rank {
+            if axis > 0 {
+                result += ", "
+            }
+            result += String(self[axis])
+        }
+        return result + "])"
+    }
+}
+
+public extension Index where Rank == 0 {
+    /// Creates the sole coordinate of a scalar domain.
+    @inlinable
+    init() {
+        self.init([])
+    }
+}
+
+public extension Index where Rank == 1 {
+    /// Creates a one-dimensional index.
+    @inlinable
+    init(_ component: Int) {
+        self.init([component])
+    }
+}
+
+public extension Index where Rank == 2 {
+    /// Creates a two-dimensional index from its outer and inner components.
+    @inlinable
+    init(_ first: Int, _ second: Int) {
+        self.init([first, second])
+    }
+}
+
+public extension Index where Rank == 3 {
+    /// Creates a three-dimensional index in outermost-to-innermost axis order.
+    @inlinable
+    init(_ first: Int, _ second: Int, _ third: Int) {
+        self.init([first, second, third])
+    }
+}

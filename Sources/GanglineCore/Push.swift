@@ -33,7 +33,7 @@
 /// ```swift
 /// enum ValidationError: Error { case negative }
 ///
-/// let shape = Shape<1>([4])
+/// let shape = Shape(4)
 /// let nonnegative = Push<1, ValidationError, Int>(shape: shape) {
 ///     (ix: Index<1>, value: Int) throws(ValidationError) -> Void in
 ///     if value < 0 { throw .negative }
@@ -43,7 +43,7 @@
 /// Non-throwing sinks infer `Failure == Never`:
 ///
 /// ```swift
-/// let ignore = Push(shape: Shape<1>([3])) { (_: Index<1>, _: Int) in }
+/// let ignore = Push(shape: Shape(3)) { (_: Index<1>, _: Int) in }
 /// // ignore is Push<1, Never, Int>
 /// ```
 public struct Push<let Rank: Int, Failure: Error, Element>: Sendable {
@@ -231,7 +231,7 @@ public extension Push where Rank == 1 {
     @inlinable
     internal init(_into buffer: UnsafeMutableBufferPointer<Element>) {
         let buffer = UncheckedSendable(buffer)
-        self.shape = Shape([buffer.value.count])
+        self.shape = Shape(buffer.value.count)
         self._consume = { i, value in
             buffer.value[i[0]] = value
         }
@@ -240,7 +240,7 @@ public extension Push where Rank == 1 {
     @inlinable
     internal init(_initializing buffer: UnsafeMutableBufferPointer<Element>) {
         let buffer = UncheckedSendable(buffer)
-        self.shape = Shape([buffer.value.count])
+        self.shape = Shape(buffer.value.count)
         self._consume = { i, value in
             buffer.value.initializeElement(at: i[0], to: value)
         }

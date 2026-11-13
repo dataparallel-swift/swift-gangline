@@ -77,6 +77,13 @@ scripts/check-codegen.sh
 ```
 
 Those checks compile stable `@_cdecl` probes to LLVM IR. They require
-`Index<2>` to use scalar arguments both visibly and across an opaque module
-boundary, and require a visible pointwise chain to contain no indirect closure
+Index ranks zero through three to use erased/scalar arguments across opaque module
+boundaries, and require a visible pointwise chain to contain no indirect closure
 call or closure allocation. The opaque-pipeline result is diagnostic only.
+
+They also check constructor inference and compile-time rejection of invalid
+forms, then build the actual rank-two/three coordinate and transpose/reverse
+workloads and assert their synchronous pipelines remain fused. See the
+[Index baselines](../docs/INDEX-BASELINE-BENCHMARKS.md) and
+[accessor investigation](../docs/INDEX-WRAPPER-ABLATIONS.md) for the motivating
+regression, controls and measured alias/wrapper comparisons.

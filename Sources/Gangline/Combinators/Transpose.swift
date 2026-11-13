@@ -17,7 +17,7 @@ import GanglineCore
 @inlinable
 func transposedShape<let Rank: Int>(
     _ shape: Shape<Rank>,
-    axes: Index<Rank>
+    axes: InlineArray<Rank, Int>
 ) -> Shape<Rank> {
     var seen = Index<Rank>(repeating: 0)
     var extent = shape.extent
@@ -43,7 +43,7 @@ public extension Pull {
     /// `axes[resultAxis]` selects the source axis represented by each result
     /// axis. Every source axis must appear exactly once.
     @inlinable
-    func transposed(axes: Index<Rank>) -> Pull<Rank, Failure, Element> {
+    func transposed(axes: InlineArray<Rank, Int>) -> Pull<Rank, Failure, Element> {
         let resultShape = transposedShape(shape, axes: axes)
         return Pull<Rank, Failure, Element>(shape: resultShape) { resultIndex throws(Failure) in
             var sourceIndex = Index<Rank>(repeating: 0)
@@ -69,7 +69,7 @@ public extension Push {
     /// `axes[sourceAxis]` selects the destination axis represented by each
     /// source axis. Every destination axis must appear exactly once.
     @inlinable
-    func transposed(axes: Index<Rank>) -> Push<Rank, Failure, Element> {
+    func transposed(axes: InlineArray<Rank, Int>) -> Push<Rank, Failure, Element> {
         let sourceShape = transposedShape(shape, axes: axes)
         return Push<Rank, Failure, Element>(shape: sourceShape) { sourceIndex, element throws(Failure) in
             var destinationIndex = Index<Rank>(repeating: 0)
@@ -93,7 +93,7 @@ public extension Push where Rank == 2 {
 @inlinable
 public func transpose<let Rank: Int, Failure: Error, Element>(
     _ source: Pull<Rank, Failure, Element>,
-    axes: Index<Rank>
+    axes: InlineArray<Rank, Int>
 ) -> Pull<Rank, Failure, Element> {
     source.transposed(axes: axes)
 }
@@ -110,7 +110,7 @@ public func transpose<Failure: Error, Element>(
 @inlinable
 public func transpose<let Rank: Int, Failure: Error, Element>(
     _ sink: Push<Rank, Failure, Element>,
-    axes: Index<Rank>
+    axes: InlineArray<Rank, Int>
 ) -> Push<Rank, Failure, Element> {
     sink.transposed(axes: axes)
 }

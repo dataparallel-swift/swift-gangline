@@ -18,7 +18,7 @@ public extension Pull {
     /// Wraps a row-major random-access collection as a source with an explicit shape.
     ///
     /// ```swift
-    /// let matrix = Pull<2, Never, Int>(shape: Shape([2, 3]), from: [1, 2, 3, 4, 5, 6])
+    /// let matrix = Pull<2, Never, Int>(shape: Shape(2, 3), from: [1, 2, 3, 4, 5, 6])
     /// ```
     ///
     /// The collection count must exactly match `shape.size`. This overload
@@ -71,7 +71,7 @@ public extension Pull where Rank == 1 {
     init<Source: RandomAccessCollection & Sendable>(from source: Source)
         where Source.Element == Element
     {
-        self.init(shape: Shape([source.count]), from: source)
+        self.init(shape: Shape(source.count), from: source)
     }
 }
 
@@ -88,6 +88,6 @@ public extension Pull where Rank == 1, Failure == Never {
     init<Source: RandomAccessCollection & Sendable>(from source: Source)
         where Source.Element == Element
     {
-        self.init(shape: Shape([source.count]), from: source)
+        self.init(shape: Shape(source.count), from: source)
     }
 }

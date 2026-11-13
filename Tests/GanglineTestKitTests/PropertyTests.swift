@@ -72,7 +72,7 @@ struct PropertyTests {
                 size: 100,
                 seed: PropertySeed(UInt64(seed))
             ).value
-            #expect(shape == Shape<3>([2, 2, 2]))
+            #expect(shape == Shape(2, 2, 2))
         }
     }
 }

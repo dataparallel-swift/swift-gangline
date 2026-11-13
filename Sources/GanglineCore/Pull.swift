@@ -29,7 +29,7 @@
 /// boundary where work is actually driven.
 ///
 /// ```swift
-/// let grid = Pull(shape: Shape<2>([2, 3])) { ix in
+/// let grid = Pull(shape: Shape(2, 3)) { ix in
 ///     ix[0] * 10 + ix[1]
 /// }
 /// // Conceptually produces:
@@ -45,7 +45,7 @@
 /// ```swift
 /// enum PixelError: Error { case missing }
 ///
-/// let image = Shape<2>([1080, 1920])
+/// let image = Shape(1080, 1920)
 /// let pixels = Pull<2, PixelError, Float>(shape: image) {
 ///     (ix: Index<2>) throws(PixelError) -> Float in
 ///     // Produce one pixel for `ix`, or throw `PixelError`.
@@ -231,7 +231,7 @@ public struct Pull<let Rank: Int, Failure: Error, Element>: Sendable {
 public extension Pull where Failure == Never {
     /// Creates a non-throwing source from an explicit shape and producer.
     ///
-    /// Specialisation of ``init(shape:produce:)-5obwe``.
+    /// Specialisation of ``init(shape:produce:)-3k0bh``.
     @inlinable
     init(shape: Shape<Rank>, produce: @Sendable @escaping (Index<Rank>) -> Element) {
         self.shape = shape
@@ -256,7 +256,7 @@ public extension Pull where Rank == 1 {
     @inlinable
     internal init(_from buffer: UnsafeBufferPointer<Element>) {
         let buffer = UncheckedSendable(buffer)
-        self.shape = Shape([buffer.value.count])
+        self.shape = Shape(buffer.value.count)
         self._produce = { index in
             buffer.value[index[0]]
         }

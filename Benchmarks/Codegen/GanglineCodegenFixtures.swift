@@ -20,8 +20,23 @@ public func crossModuleIndexSum(_ index: Index<2>) -> Int {
 }
 
 @inline(never)
+public func crossModuleScalarIndex(_ index: Index<0>) -> Int {
+    index.count
+}
+
+@inline(never)
+public func crossModuleVectorIndex(_ index: Index<1>) -> Int {
+    index[0]
+}
+
+@inline(never)
+public func crossModuleVolumeIndex(_ index: Index<3>) -> Int {
+    index[0] &+ index[1] &+ index[2]
+}
+
+@inline(never)
 public func makeOpaqueCodegenPipeline() -> Pull<1, Never, Double> {
-    let source = Pull(shape: Shape<1>([Int.max])) { index in
+    let source = Pull(shape: Shape(Int.max)) { index in
         Double(index[0])
     }
     let doubled = source.map { $0 * 2 }

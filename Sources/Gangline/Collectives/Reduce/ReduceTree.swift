@@ -88,7 +88,7 @@ public extension Pull where Element: Sendable {
             let sourceOffset = inputOffset
             let destinationOffset = scratchOffset
             let isFirstLevel = scratchOffset == 0
-            try await B.parallelFor(Shape<1>([nextCount]), with: context) { index throws(Failure) in
+            try await B.parallelFor(Shape(nextCount), with: context) { index throws(Failure) in
                 let firstOffset = index[0] * 2
                 var value: Element
                 if isFirstLevel {
@@ -97,12 +97,12 @@ public extension Pull where Element: Sendable {
                         value = try combining(value, _produceLinear(at: firstOffset + 1))
                     }
                 } else {
-                    value = scratch.source.produce(at: [sourceOffset + firstOffset])
+                    value = scratch.source.produce(at: Index([sourceOffset + firstOffset]))
                     if firstOffset + 1 < inputCount {
-                        value = try combining(value, scratch.source.produce(at: [sourceOffset + firstOffset + 1]))
+                        value = try combining(value, scratch.source.produce(at: Index([sourceOffset + firstOffset + 1])))
                     }
                 }
-                scratch.sink.consume(value, at: [destinationOffset + index[0]])
+                scratch.sink.consume(value, at: Index([destinationOffset + index[0]]))
             }
             inputOffset = scratchOffset
             currentCount = nextCount
@@ -110,10 +110,10 @@ public extension Pull where Element: Sendable {
         }
 
         let finalOffset = inputOffset
-        try await B.parallelFor(Shape<0>([]), with: context) { index throws(Failure) in
+        try await B.parallelFor(Shape(), with: context) { index throws(Failure) in
             var result = initialResult
             if shape.size > 1 {
-                result = try combining(result, scratch.source.produce(at: [finalOffset]))
+                result = try combining(result, scratch.source.produce(at: Index([finalOffset])))
             } else if shape.size == 1 {
                 result = try combining(result, _produceLinear(at: 0))
             }
@@ -152,7 +152,7 @@ public extension Pull where Element: Sendable {
             let sourceOffset = inputOffset
             let destinationOffset = scratchOffset
             let isFirstLevel = scratchOffset == 0
-            try B.parallelFor(Shape<1>([nextCount]), with: context) { index throws(Failure) in
+            try B.parallelFor(Shape(nextCount), with: context) { index throws(Failure) in
                 let firstOffset = index[0] * 2
                 var value: Element
                 if isFirstLevel {
@@ -161,12 +161,12 @@ public extension Pull where Element: Sendable {
                         value = try combining(value, _produceLinear(at: firstOffset + 1))
                     }
                 } else {
-                    value = scratch.source.produce(at: [sourceOffset + firstOffset])
+                    value = scratch.source.produce(at: Index([sourceOffset + firstOffset]))
                     if firstOffset + 1 < inputCount {
-                        value = try combining(value, scratch.source.produce(at: [sourceOffset + firstOffset + 1]))
+                        value = try combining(value, scratch.source.produce(at: Index([sourceOffset + firstOffset + 1])))
                     }
                 }
-                scratch.sink.consume(value, at: [destinationOffset + index[0]])
+                scratch.sink.consume(value, at: Index([destinationOffset + index[0]]))
             }
             inputOffset = scratchOffset
             currentCount = nextCount
@@ -174,10 +174,10 @@ public extension Pull where Element: Sendable {
         }
 
         let finalOffset = inputOffset
-        try B.parallelFor(Shape<0>([]), with: context) { index throws(Failure) in
+        try B.parallelFor(Shape(), with: context) { index throws(Failure) in
             var result = initialResult
             if shape.size > 1 {
-                result = try combining(result, scratch.source.produce(at: [finalOffset]))
+                result = try combining(result, scratch.source.produce(at: Index([finalOffset])))
             } else if shape.size == 1 {
                 result = try combining(result, _produceLinear(at: 0))
             }

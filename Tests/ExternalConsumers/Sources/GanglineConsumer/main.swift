@@ -15,11 +15,11 @@
 import Gangline
 import GanglineSequential
 
-let shape = Shape<2>([2, 3])
+let shape = Shape(2, 3)
 let source: Pull<2, Never, Int> = fill(shape: shape, repeating: 21).map { $0 * 2 }
 
 precondition(source.shape == shape)
-precondition(source.produce(at: [1, 2]) == 42)
+precondition(source.produce(at: Index([1, 2])) == 42)
 
 let storage = UnsafeMutableBufferPointer<Int>.allocate(capacity: shape.size)
 storage.initialize(repeating: 0)
@@ -32,9 +32,9 @@ let view = MutableStorageView(
     source: Pull(shape: shape, from: UnsafeBufferPointer(storage)),
     sink: Push(shape: shape, into: storage)
 )
-view.sink.consume(99, at: [1, 2])
+view.sink.consume(99, at: Index([1, 2]))
 precondition(view.shape == shape)
-precondition(view.source.produce(at: [1, 2]) == 99)
+precondition(view.source.produce(at: Index([1, 2])) == 99)
 
 let scratchCount = treeReductionScratchCount(source.shape.size)
 let workspace = UnsafeMutableBufferPointer<Int>.allocate(capacity: scratchCount)
@@ -49,7 +49,7 @@ let scratch = MutableStorageView(
     sink: Push(into: workspace)
 )
 /// Route the scalar commit into existing storage without aliasing the source.
-let output = scatter(into: view.sink, shape: Shape<0>([])) { _ in [0, 0] }
+let output = scatter(into: view.sink, shape: Shape()) { _ in Index(0, 0) }
 source.reduceTree(0, +, into: output, scratch: scratch, using: .sequential())
 precondition(storage[0] == 252)
 source.reduceTree(10, +, into: output, scratch: scratch, using: .sequential())

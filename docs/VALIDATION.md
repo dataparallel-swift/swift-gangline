@@ -198,4 +198,11 @@ before starting the Noble container. This allows TSan to reserve its shadow
 memory without weakening the container sandbox. Local scripts do not change
 kernel settings.
 
+The codegen entry point checks Index/Shape constructor inference and expected
+compile-time rejections, erased/scalar Index calling conventions at ranks zero
+through three, and whole-module rank-two/three coordinate and transpose/reverse
+pipeline fusion. The last check builds the benchmark target and inspects its
+synchronous workload IR without collecting timings. Captures stay under the
+selected codegen scratch directory; timing comparisons remain informational.
+
 The workflow owns runner setup and matrices; validation behaviour belongs to the shared scripts.

@@ -42,7 +42,7 @@ struct MulticoreTests {
         // hosts. Cancellation distinguishes their task scopes without timing.
         let parentWasCancelled = await Task.detached {
             await Par<Never>.parallelFor(
-                Shape<1>([16]),
+                Shape(16),
                 with: MulticoreContext(maximumTaskCount: 2)
             ) { index in
                 if index[0] == 0 {
@@ -65,7 +65,7 @@ struct MulticoreTests {
         let active = Atomic(0)
         let observedOverlap = Atomic(false)
         await Par<Never>.parallelFor(
-            Shape<1>([16]),
+            Shape(16),
             with: MulticoreContext(maximumTaskCount: 1)
         ) { _ in
             if active.wrappingAdd(1, ordering: .relaxed).oldValue > 0 {
@@ -93,7 +93,7 @@ struct MulticoreTests {
 
             let visits = Atomic(0)
             await Par<Never>.parallelFor(
-                Shape<1>([64]),
+                Shape(64),
                 with: MulticoreContext(maximumTaskCount: 4)
             ) { _ in
                 visits.wrappingAdd(1, ordering: .relaxed)
@@ -110,7 +110,7 @@ struct MulticoreTests {
             throws: MulticoreBodyFailure.stopped(17)
         ) {
             try await Par<MulticoreBodyFailure>.parallelFor(
-                Shape<1>([64]),
+                Shape(64),
                 with: MulticoreContext(maximumTaskCount: 4)
             ) { (index: Index<1>) throws(MulticoreBodyFailure) in
                 if index[0] == 17 {
@@ -121,16 +121,16 @@ struct MulticoreTests {
     }
 
     @Test func drivesFusedPullIndexPipeline() async {
-        let base = Pull(shape: Shape<2>([1, 4])) { index in
+        let base = Pull(shape: Shape(1, 4)) { index in
             index[1] + 1
         }
         let reshaped = base
-            .broadcast(to: Shape<3>([3, 1, 4]))
+            .broadcast(to: Shape(3, 1, 4))
             .transposed(axes: [2, 0, 1])
             .reversed(along: 0)
-            .reshape(to: Shape<2>([2, 6]))
+            .reshape(to: Shape(2, 6))
         let source = gather(reshaped, shape: reshaped.shape) { index in
-            [1 - index[0], 5 - index[1]]
+            Index(1 - index[0], 5 - index[1])
         }.indexed().map { index, value in
             index[0] * 100 + index[1] * 10 + value
         }
@@ -146,7 +146,7 @@ struct MulticoreTests {
     }
 
     @Test func drivesConcurrentPushRoutingIntoDisjointStorage() async {
-        let shape = Shape<2>([16, 16])
+        let shape = Shape(16, 16)
         let values = UnsafeMutableBufferPointer<Int>.allocate(capacity: shape.size)
         let squares = UnsafeMutableBufferPointer<Int>.allocate(capacity: shape.size)
         let indexedValues = UnsafeMutableBufferPointer<Int>.allocate(capacity: shape.size)
@@ -175,7 +175,7 @@ struct MulticoreTests {
             into: Push(shape: shape, into: scatteredValues),
             shape: shape
         ) { index -> Index<2>? in
-            [shape.extent[0] - 1 - index[0], shape.extent[1] - 1 - index[1]]
+            Index(shape.extent[0] - 1 - index[0], shape.extent[1] - 1 - index[1])
         }
         let sink = paired.alongside(indexed).alongside(scattered)
         let source = Pull(shape: shape) { shape.linearize($0) + 1 }
@@ -194,7 +194,7 @@ struct MulticoreTests {
     }
 
     @Test func materializesNontrivialElementsConcurrently() async {
-        let source = Pull(shape: Shape<1>([64])) { index in
+        let source = Pull(shape: Shape(64)) { index in
             "value \(index[0])"
         }
 

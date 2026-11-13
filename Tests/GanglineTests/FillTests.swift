@@ -27,24 +27,24 @@ struct FillTests {
             source
         }
 
-        let source = Pull(shape: Shape<2>([2, 3]), repeating: 7)
+        let source = Pull(shape: Shape(2, 3), repeating: 7)
 
         #expect(Array(acceptsNever(source), using: .sequential()) == [7, 7, 7, 7, 7, 7])
     }
 
     @Test func repeatingInitializerSupportsScalarAndEmptyShapes() {
-        let scalar = Pull(shape: Shape<0>([]), repeating: "value")
-        let empty = Pull(shape: Shape<2>([2, 0]), repeating: "value")
+        let scalar = Pull(shape: Shape(), repeating: "value")
+        let empty = Pull(shape: Shape(2, 0), repeating: "value")
 
         #expect(Array(scalar, using: .sequential()) == ["value"])
         #expect(Array(empty, using: .sequential()).isEmpty)
     }
 
     @Test func repeatingInitializerPreservesExplicitFailureType() throws {
-        let source: Pull<1, RepeatingFailure, Int> = Pull(shape: Shape([2]), repeating: 42)
+        let source: Pull<1, RepeatingFailure, Int> = Pull(shape: Shape(2), repeating: 42)
 
-        #expect(try source.produce(at: [0]) == 42)
-        #expect(try source.produce(at: [1]) == 42)
+        #expect(try source.produce(at: Index([0])) == 42)
+        #expect(try source.produce(at: Index([1])) == 42)
     }
 
     @Test func freeFillBuildsNonthrowingSource() {
@@ -52,7 +52,7 @@ struct FillTests {
             source
         }
 
-        let source = fill(shape: Shape<2>([2, 2]), repeating: "value")
+        let source = fill(shape: Shape(2, 2), repeating: "value")
 
         #expect(Array(acceptsNever(source), using: .sequential()) == ["value", "value", "value", "value"])
     }

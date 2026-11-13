@@ -27,7 +27,7 @@ struct IndicesTests {
             source
         }
 
-        let shape = Shape<2>([2, 3])
+        let shape = Shape(2, 3)
         let source = acceptsNever(indices(shape: shape))
         let expected = [
             [0, 0], [0, 1], [0, 2],
@@ -41,15 +41,15 @@ struct IndicesTests {
     }
 
     @Test func supportsScalarAndEmptyShapes() {
-        let scalar = indices(shape: Shape<0>([]))
-        let empty = indices(shape: Shape<2>([2, 0]))
+        let scalar = indices(shape: Shape())
+        let empty = indices(shape: Shape(2, 0))
 
         #expect(Array(scalar, using: .sequential()).count == 1)
         #expect(Array(empty, using: .sequential()).isEmpty)
     }
 
     @Test func indexedPairsEachElementWithItsIndex() {
-        let source = Pull(shape: Shape<2>([2, 2])) {
+        let source = Pull(shape: Shape(2, 2)) {
             $0[0] * 10 + $0[1]
         }
         let result = Array(source.indexed(), using: .sequential())
@@ -64,7 +64,7 @@ struct IndicesTests {
     }
 
     @Test func indexedPreservesTypedFailures() {
-        let source = Pull<1, IndexedFailure, Int>(shape: Shape([2])) {
+        let source = Pull<1, IndexedFailure, Int>(shape: Shape(2)) {
             (index: Index<1>) throws(IndexedFailure) -> Int in
             guard index[0] == 0 else { throw .rejected }
             return 42
@@ -73,7 +73,7 @@ struct IndicesTests {
 
         #expect(result.shape == source.shape)
         #expect(throws: IndexedFailure.rejected) {
-            try result.produce(at: [1])
+            try result.produce(at: Index([1]))
         }
     }
 }

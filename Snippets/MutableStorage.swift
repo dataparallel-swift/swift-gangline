@@ -19,7 +19,7 @@ import Testing
 // snippet.example
 
 func mutableStorage() -> [Int] {
-    let shape = Shape<2>([2, 3])
+    let shape = Shape(2, 3)
     let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: shape.size)
     buffer.initialize(repeating: 0)
     defer {

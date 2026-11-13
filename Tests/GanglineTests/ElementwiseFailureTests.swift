@@ -37,7 +37,7 @@ private enum UnifiedFailure: Error, Equatable, Sendable {
 @Suite("Element-wise typed failures")
 struct ElementwiseFailureTests {
     @Test func pullMapErrorTransformsTypedFailure() {
-        let source = Pull<1, SourceMappingFailure, Int>(shape: Shape([3])) {
+        let source = Pull<1, SourceMappingFailure, Int>(shape: Shape(3)) {
             (index: Index<1>) throws(SourceMappingFailure) -> Int in
             if index[0] == 1 {
                 throw .stopped(index[0])
@@ -52,8 +52,8 @@ struct ElementwiseFailureTests {
     }
 
     @Test func pushMapErrorTransformsTypedFailure() {
-        let source = Pull<1, UnifiedFailure, Int>(shape: Shape([3])) { $0[0] }
-        let sink = Push<1, SinkMappingFailure, Int>(shape: Shape([3])) {
+        let source = Pull<1, UnifiedFailure, Int>(shape: Shape(3)) { $0[0] }
+        let sink = Push<1, SinkMappingFailure, Int>(shape: Shape(3)) {
             (index: Index<1>, value: Int) throws(SinkMappingFailure) in
             if index[0] == 2 {
                 throw .refused(value)
@@ -110,11 +110,11 @@ struct ElementwiseFailureTests {
 
     @Test func zipThenMapEvaluatesLeftToRight() throws {
         let events = Mutex<[String]>([])
-        let a = Pull<1, ElementwiseFailure, Int>(shape: Shape([1])) { _ in
+        let a = Pull<1, ElementwiseFailure, Int>(shape: Shape(1)) { _ in
             events.withLock { $0.append("a") }
             return 1
         }
-        let b = Pull<1, ElementwiseFailure, Int>(shape: Shape([1])) { _ in
+        let b = Pull<1, ElementwiseFailure, Int>(shape: Shape(1)) { _ in
             events.withLock { $0.append("b") }
             return 2
         }
@@ -130,15 +130,15 @@ struct ElementwiseFailureTests {
 
     @Test func indexDependentContramapEvaluatesLeftToRight() throws {
         let events = Mutex<[String]>([])
-        let a = Pull<1, ElementwiseFailure, Int>(shape: Shape([1])) { _ in
+        let a = Pull<1, ElementwiseFailure, Int>(shape: Shape(1)) { _ in
             events.withLock { $0.append("a") }
             return 1
         }
-        let b = Pull<1, ElementwiseFailure, Int>(shape: Shape([1])) { _ in
+        let b = Pull<1, ElementwiseFailure, Int>(shape: Shape(1)) { _ in
             events.withLock { $0.append("b") }
             return 2
         }
-        let destination = Push<1, ElementwiseFailure, Int>(shape: Shape([1])) { _, _ in
+        let destination = Push<1, ElementwiseFailure, Int>(shape: Shape(1)) { _, _ in
             events.withLock { $0.append("sink") }
         }
         let sink = destination.contramap(with: a, b) {
@@ -147,46 +147,46 @@ struct ElementwiseFailureTests {
             return input + a + b
         }
 
-        try sink.consume(3, at: [0])
+        try sink.consume(3, at: Index([0]))
 
         #expect(events.withLock { $0 } == ["a", "b", "transform", "sink"])
     }
 
     @Test func alongsideSkipsSecondSinkWhenFirstThrows() {
         let events = Mutex<[String]>([])
-        let first = Push<1, ElementwiseFailure, Int>(shape: Shape([1])) {
+        let first = Push<1, ElementwiseFailure, Int>(shape: Shape(1)) {
             (_: Index<1>, value: Int) throws(ElementwiseFailure) in
             events.withLock { $0.append("first") }
             throw .rejected(value)
         }
-        let second = Push<1, ElementwiseFailure, Int>(shape: Shape([1])) { _, _ in
+        let second = Push<1, ElementwiseFailure, Int>(shape: Shape(1)) { _, _ in
             events.withLock { $0.append("second") }
         }
         let combined = first.alongside(second)
 
         #expect(throws: ElementwiseFailure.rejected(7)) {
-            try combined.consume(7, at: [0])
+            try combined.consume(7, at: Index([0]))
         }
         #expect(events.withLock { $0 } == ["first"])
     }
 
     @Test func contrazipSkipsLaterSinksWhenOneThrows() {
         let events = Mutex<[String]>([])
-        let first = Push<1, ElementwiseFailure, Int>(shape: Shape([1])) { _, _ in
+        let first = Push<1, ElementwiseFailure, Int>(shape: Shape(1)) { _, _ in
             events.withLock { $0.append("first") }
         }
-        let second = Push<1, ElementwiseFailure, Int>(shape: Shape([1])) {
+        let second = Push<1, ElementwiseFailure, Int>(shape: Shape(1)) {
             (_: Index<1>, value: Int) throws(ElementwiseFailure) in
             events.withLock { $0.append("second") }
             throw .rejected(value)
         }
-        let third = Push<1, ElementwiseFailure, Int>(shape: Shape([1])) { _, _ in
+        let third = Push<1, ElementwiseFailure, Int>(shape: Shape(1)) { _, _ in
             events.withLock { $0.append("third") }
         }
         let combined = contrazip(first, second, third)
 
         #expect(throws: ElementwiseFailure.rejected(8)) {
-            try combined.consume((7, 8, 9), at: [0])
+            try combined.consume((7, 8, 9), at: Index([0]))
         }
         #expect(events.withLock { $0 } == ["first", "second"])
     }

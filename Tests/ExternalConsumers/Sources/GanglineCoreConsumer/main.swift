@@ -28,11 +28,11 @@ private struct ConsumerBackend<E: Error>: SynchronousBackend {
     }
 }
 
-let shape = Shape<1>([3])
+let shape = Shape(3)
 let source = Pull(shape: shape) { $0[0] * 2 }
 
 precondition(source.shape == shape)
-precondition(source.produce(at: [2]) == 4)
+precondition(source.produce(at: Index([2])) == 4)
 
 let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: shape.size)
 buffer.initialize(repeating: 0)

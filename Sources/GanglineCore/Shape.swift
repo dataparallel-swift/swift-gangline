@@ -18,23 +18,23 @@
 /// dimension and the last extent is the innermost, fast-varying dimension.
 ///
 /// ```swift
-/// let matrix = Shape<2>([2, 3])
-/// matrix.rank                    // 2
-/// matrix.size                    // 6
+/// let matrix = Shape(2, 3)
+/// matrix.rank                     // 2
+/// matrix.size                     // 6
 ///
-/// matrix.linearize([0, 0])       // 0
-/// matrix.linearize([0, 1])       // 1
-/// matrix.linearize([0, 2])       // 2
-/// matrix.linearize([1, 0])       // 3
-/// matrix.linearize([1, 2])       // 5
-/// matrix.delinearize(5)          // [1, 2]
+/// matrix.linearize(Index(0, 0))   // 0
+/// matrix.linearize(Index(0, 1))   // 1
+/// matrix.linearize(Index(0, 2))   // 2
+/// matrix.linearize(Index(1, 0))   // 3
+/// matrix.linearize(Index(1, 2))   // 5
+/// matrix.delinearize(5)           // Index<2>([1, 2])
 /// ```
 ///
-/// `Shape<0>([])` represents a scalar shape. Its size is the empty product,
-/// which is `1`, and its only coordinate is `Index<0>` / `[]`.
+/// `Shape()` represents a scalar shape. Its size is the empty product,
+/// which is `1`, and its only coordinate is `Index()`.
 ///
 /// Extents must be non-negative. Zero extents are allowed and produce an empty
-/// shape with `size == 0`, for example `Shape<3>([3, 0, 1])`.
+/// shape with `size == 0`, for example `Shape(3, 0, 1)`.
 ///
 /// Passing an invalid extent, coordinate, or linear offset to an operation with
 /// a documented valid range is a programmer error and may trap. Use
@@ -55,6 +55,14 @@ public struct Shape<let Rank: Int>: Sendable {
     ///
     /// Every extent must be non-negative. The total size must fit in `Int`.
     /// Empty shapes are valid: if any extent is zero, `size` is zero.
+    @inlinable
+    public init(_ extent: InlineArray<Rank, Int>) {
+        self.init(Index(extent))
+    }
+
+    /// Creates a shape from an index holding its per-dimension extents.
+    ///
+    /// Every extent must be non-negative and the total size must fit in `Int`.
     @inlinable
     public init(_ extent: Index<Rank>) {
         var hasZeroExtent = false
@@ -97,7 +105,7 @@ public struct Shape<let Rank: Int>: Sendable {
     ///
     /// Every component of a contained index is non-negative and less than the
     /// corresponding extent. A zero-sized shape contains no indices. A
-    /// rank-zero scalar shape contains its sole index, `[]`.
+    /// rank-zero scalar shape contains its sole index, `Index()`.
     @inlinable
     public func contains(_ index: Index<Rank>) -> Bool {
         for d in 0 ..< Rank {
@@ -110,7 +118,7 @@ public struct Shape<let Rank: Int>: Sendable {
 
     /// Returns the row-major linear offset of a multidimensional index.
     ///
-    /// The last dimension is fast-varying. For `Shape<3>([2, 3, 4])`, moving
+    /// The last dimension is fast-varying. For `Shape(2, 3, 4)`, moving
     /// from `[0, 0, 0]` to `[0, 0, 1]` increases the linear offset by `1`, while
     /// moving from `[0, 0, 0]` to `[1, 0, 0]` increases it by `12`.
     ///
@@ -204,5 +212,41 @@ extension Shape: CustomStringConvertible {
         }
         result += "])"
         return result
+    }
+}
+
+public extension Shape where Rank == 0 {
+    /// Creates a scalar shape containing one element.
+    @inlinable
+    init() {
+        self.init(Index())
+    }
+}
+
+public extension Shape where Rank == 1 {
+    /// Creates a one-dimensional shape with a non-negative extent.
+    @inlinable
+    init(_ extent: Int) {
+        self.init(Index(extent))
+    }
+}
+
+public extension Shape where Rank == 2 {
+    /// Creates a shape from its outer and inner extents.
+    ///
+    /// Extents must be non-negative and the total size must fit in `Int`.
+    @inlinable
+    init(_ first: Int, _ second: Int) {
+        self.init(Index(first, second))
+    }
+}
+
+public extension Shape where Rank == 3 {
+    /// Creates a shape from extents in outermost-to-innermost axis order.
+    ///
+    /// Extents must be non-negative and the total size must fit in `Int`.
+    @inlinable
+    init(_ first: Int, _ second: Int, _ third: Int) {
+        self.init(Index(first, second, third))
     }
 }

@@ -3,7 +3,8 @@
 set -euo pipefail
 
 readonly ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-readonly VERSION="$(<"${ROOT_DIR}/.swiftlint-version")"
+VERSION="$(<"${ROOT_DIR}/.swiftlint-version")"
+readonly VERSION
 readonly TOOL_DIR="${ROOT_DIR}/.build/tools/swiftlint-${VERSION}-$(uname -s)-$(uname -m)"
 
 case "$(uname -s)/$(uname -m)" in

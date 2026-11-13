@@ -169,8 +169,10 @@ scripts/run-linux.sh scripts/install-swiftformat.sh
 scripts/run-linux.sh scripts/install-swiftlint.sh
 ```
 
-The installer builds the pinned upstream tag into `.build/tools/`, separately
-for each host OS and architecture. `format.sh` prefers this local installation
+The installer checks the upstream tag against `.swiftformat-revision` and rejects
+modified source checkouts before building into `.build/tools/`, separately
+for each host OS and architecture. Update both version and revision pins when
+upgrading the formatter. `format.sh` prefers this local installation
 over PATH. It is tooling only, not a package dependency.
 
 `.swiftlint-version` pins SwiftLint independently. Its installer downloads the
@@ -201,13 +203,15 @@ kernel settings.
 The codegen entry point checks Index/Shape constructor inference and expected
 compile-time rejections, erased/scalar Index calling conventions at ranks zero
 through three, and whole-module rank-two/three coordinate and transpose/reverse
-pipeline fusion. Rank-two/three lazy axis-fold probes additionally require the
+pipeline fusion via the nested `check-index-codegen.sh` gate. Rank-two/three lazy
+axis-fold probes additionally require the
 ordered fold and mapped final write to remain visible without closure overhead.
 Synchronous routing probes require slice/split/concat/shifted, value-directed
 scatter and broadcast pipelines to expose their output writes without indirect
 calls, closure allocation or ownership overhead.
 The whole-module check builds the benchmark target and inspects its
-synchronous workload IR without collecting timings. Captures stay under the
-selected codegen scratch directory; timing comparisons remain informational.
+synchronous workload IR without collecting timings. Temporary whole-module
+captures are removed after success and retained with a diagnostic path on failure
+under the selected codegen scratch directory; timing comparisons remain informational.
 
 The workflow owns runner setup and matrices; validation behaviour belongs to the shared scripts.

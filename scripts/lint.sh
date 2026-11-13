@@ -5,7 +5,8 @@ set -euo pipefail
 readonly ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${ROOT_DIR}"
 
-readonly VERSION="$(<"${ROOT_DIR}/.swiftlint-version")"
+VERSION="$(<"${ROOT_DIR}/.swiftlint-version")"
+readonly VERSION
 readonly LOCAL_TOOL="${ROOT_DIR}/.build/tools/swiftlint-${VERSION}-$(uname -s)-$(uname -m)/swiftlint"
 if [[ -x "${LOCAL_TOOL}" ]]; then
   linter="${LOCAL_TOOL}"

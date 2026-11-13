@@ -55,13 +55,33 @@ swiftc -swift-version 6 -typecheck -module-cache-path "${MODULE_CACHE_PATH}" \
   -I "${MODULE_PATH}" "${ROOT_DIR}/Benchmarks/Codegen/IndexConstructors.swift"
 for variant in BARE_LITERAL WRONG_INLINE_COUNT WRONG_RANK_ZERO WRONG_RANK_ONE WRONG_RANK_TWO \
   WRONG_RANK_THREE WRONG_SHAPE_COUNT WRONG_SHAPE_RANK; do
+  case "${variant}" in
+    BARE_LITERAL) diagnostic="cannot convert value of type '[Int]' to specified type 'Index<2>'" ;;
+    WRONG_INLINE_COUNT|WRONG_SHAPE_COUNT) diagnostic="expected '2' elements in inline array literal, but got '3'" ;;
+    WRONG_RANK_ZERO) diagnostic="referencing initializer 'init()' on 'Index' requires the types '1' and '0' be equivalent" ;;
+    WRONG_RANK_ONE) diagnostic='no exact matches in call to initializer' ;;
+    WRONG_RANK_TWO) diagnostic="referencing initializer 'init(_:_:)' on 'Index' requires the types '3' and '2' be equivalent" ;;
+    WRONG_RANK_THREE) diagnostic="referencing initializer 'init(_:_:_:)' on 'Index' requires the types '2' and '3' be equivalent" ;;
+    WRONG_SHAPE_RANK) diagnostic="cannot convert value of type 'Index<3>' to expected argument type 'Index<2>'" ;;
+  esac
   if swiftc -swift-version 6 -typecheck -module-cache-path "${MODULE_CACHE_PATH}" \
     -I "${MODULE_PATH}" -D "${variant}" "${ROOT_DIR}/Benchmarks/Codegen/IndexConstructors.swift" \
     >"${SCRATCH_PATH}/${variant}.log" 2>&1; then
     printf 'Index constructor check unexpectedly accepted %s\n' "${variant}" >&2
     exit 1
+  else
+    status=$?
   fi
-  grep -q 'error:' "${SCRATCH_PATH}/${variant}.log"
+  if [[ "${status}" -ne 1 ]]; then
+    printf 'Index constructor compiler failed with status %s for %s\n' "${status}" "${variant}" >&2
+    cat "${SCRATCH_PATH}/${variant}.log" >&2
+    exit 1
+  fi
+  if ! grep -Fq "error: ${diagnostic}" "${SCRATCH_PATH}/${variant}.log"; then
+    printf 'Index constructor check failed: unexpected diagnostic for %s\n' "${variant}" >&2
+    cat "${SCRATCH_PATH}/${variant}.log" >&2
+    exit 1
+  fi
 done
 
 extract_function() {
@@ -213,6 +233,7 @@ for routed in "${ROUTING_IR}" "${VALUE_SCATTER_IR}" "${BROADCAST_IR}"; do
   grep -Eq 'store (double|<[0-9]+ x double>)' <<<"${routed}" || fail "index-routing pipeline did not expose its output write"
 done
 
+SWIFT_SCRATCH_PATH="${SCRATCH_PATH}/index-workloads" bash "${ROOT_DIR}/scripts/check-index-codegen.sh"
 printf 'codegen checks passed\n'
 printf '  Index<2>: scalarized in visible and opaque cross-module calls\n'
 printf '  Index ranks zero/one/three: erased or scalar opaque-call arguments, no aggregate storage\n'
@@ -225,4 +246,3 @@ printf '  index routing: slice/split/concat/shifted/broadcast/value-scatter drai
 printf '  opaque pointwise pipeline: %s indirect call(s), reported only\n' "${OPAQUE_INDIRECT_CALLS}"
 printf '  optimized IR: %s\n' "${IR_PATH}"
 printf '  Index/Shape constructors: inferred ranks and eight expected compile-time rejections\n'
-SWIFT_SCRATCH_PATH="${SCRATCH_PATH}/index-workloads" bash "${ROOT_DIR}/scripts/check-index-codegen.sh"

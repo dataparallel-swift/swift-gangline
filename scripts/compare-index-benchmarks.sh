@@ -15,13 +15,17 @@ for count in "${SAMPLES}" "${ROUNDS}"; do
   [[ "${count}" =~ ^[1-9][0-9]*$ ]] || { echo "error: counts must be positive integers" >&2; exit 2; }
 done
 [[ ! -e "${OUTPUT}" ]] || { echo "error: output already exists: ${OUTPUT}" >&2; exit 2; }
-for source in main.swift Multidimensional.swift; do
-  cmp "${ALIAS}/sources/Benchmarks/Sources/GanglineBenchmarks/${source}" \
-    "${WRAPPER}/sources/Benchmarks/Sources/GanglineBenchmarks/${source}"
-done
+# Compare the complete captured workload, including added or removed files.
+diff -r "${ALIAS}/sources/Benchmarks/Sources/GanglineBenchmarks" \
+  "${WRAPPER}/sources/Benchmarks/Sources/GanglineBenchmarks"
+if command -v sha256sum >/dev/null 2>&1; then
+  checksum=(sha256sum)
+else
+  checksum=(shasum -a 256)
+fi
 mkdir -p "${OUTPUT}"
 swiftc --version >"${OUTPUT}/runtime-toolchain.txt"
-sha256sum "${ALIAS}/GanglineBenchmarks" "${WRAPPER}/GanglineBenchmarks" >"${OUTPUT}/executables.sha256"
+"${checksum[@]}" "${ALIAS}/GanglineBenchmarks" "${WRAPPER}/GanglineBenchmarks" >"${OUTPUT}/executables.sha256"
 printf 'samples=%s\nrounds=%s\n' "${SAMPLES}" "${ROUNDS}" >"${OUTPUT}/configuration.txt"
 for ((round = 1; round <= ROUNDS; round++)); do
   roles=(alias wrapper)
@@ -32,7 +36,7 @@ for ((round = 1; round <= ROUNDS; round++)); do
     "${binary}" --filter 'index /' --samples "${SAMPLES}" | tee "${OUTPUT}/${role}-${round}.log"
   done
 done
-sha256sum --check "${OUTPUT}/executables.sha256"
+"${checksum[@]}" --check "${OUTPUT}/executables.sha256"
 for role in alias wrapper; do
   awk -v role="${role}" '/^index \/ / {
     key=$0; value=$(NF-1)

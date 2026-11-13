@@ -88,4 +88,5 @@ export SNIPPET_EXTRACT="${scratch}/absent"
 expect_status 1 bash scripts/check-linux.sh --log-dir "${scratch}/logs" docs
 grep -Fq 'snippet-extract is required' "${scratch}/logs/docker.io_library_swift_6.3.3-noble/docs-debug.log"
 
+bash "${ROOT_DIR}/scripts/tests/validation-defects.sh"
 printf 'Validation script tests passed\n'

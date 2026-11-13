@@ -80,7 +80,8 @@ if ! xcrun --find docc >/dev/null; then
   exit 1
 fi
 
-readonly SNIPPET_EXTRACT="$(dirname "$(xcrun --find swiftc)")/snippet-extract"
+SWIFTC="$(xcrun --find swiftc)"
+readonly SNIPPET_EXTRACT="$(dirname "${SWIFTC}")/snippet-extract"
 if [[ ! -x "$SNIPPET_EXTRACT" ]]; then
   echo "error: snippet-extract was not found in the active Xcode toolchain" >&2
   exit 1

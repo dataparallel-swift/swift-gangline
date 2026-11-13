@@ -48,6 +48,7 @@ fi
 
 # SwiftPM's signed test helper cannot load a sanitizer runtime on affected
 # Xcode releases. Relink its generated runner so ASan is present at launch.
+# The optional array expansion below supports empty arrays under Bash 3.2 nounset.
 swiftc \
   -sanitize=address \
   -L "$bin_path" \
@@ -56,7 +57,7 @@ swiftc \
   -sdk "$sdk_path" \
   -Xlinker -no_warn_duplicate_libraries \
   @"$link_file_list" \
-  "${testing_link_args[@]}" \
+  ${testing_link_args[@]+"${testing_link_args[@]}"} \
   -F "$framework_path" \
   -F "$platform_path/Developer/Library/PrivateFrameworks" \
   -I "$platform_path/Developer/usr/lib" \

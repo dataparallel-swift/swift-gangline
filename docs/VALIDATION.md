@@ -186,10 +186,10 @@ warnings as failures. Neither tool is a library package dependency.
 The scope and rationale of both configurations are documented in
 [Style Checks](STYLE-CHECKS.md).
 
-`check-macos.sh` combines formatting, debug/release tests, external consumers,
-optimized code generation and a benchmark smoke run. The Linux and macOS CI
-matrices remain complementary; a passing macOS check does not replace Linux
-validation.
+`check-macos.sh` runs preflight through the pinned format/lint wrappers, then
+debug/release tests with warnings as errors, external consumers, optimized code
+generation and a benchmark smoke run. A passing macOS check does not replace
+authoritative Linux validation.
 
 ## CI hosts
 

@@ -53,6 +53,10 @@ grep -Fxq "${ROOT_DIR}" "${scratch}/outside.log"
 expect_status 0 bash scripts/check-linux.sh --log-dir "${scratch}/native logs" --configuration debug tests
 expect_trace '<test><--package-path>'
 expect_trace '<--configuration><debug>'
+expect_trace '<-Xswiftc><-warnings-as-errors>'
+expect_status 0 bash scripts/check-linux.sh --log-dir "${scratch}/native logs" build
+expect_trace '<build><--package-path>'
+expect_trace '<--configuration><release>'
 
 export MOCK_OS=Darwin
 expect_status 0 bash scripts/run-linux.sh --swift 6.2.4 --configuration release --scratch-path 'a path' -- swift test --filter 'a b; c'
@@ -66,8 +70,9 @@ unset MOCK_CONTAINER_STATUS
 
 relative="${scratch#"${ROOT_DIR}/"}"
 expect_status 0 bash scripts/check-linux.sh --swift 6.4.0 --scratch-root "${relative}/builds" \
-  --log-dir "${scratch}/logs" tests codegen consumers asan tsan benchmarks docs
+  --log-dir "${scratch}/logs" tests build codegen consumers asan tsan benchmarks docs
 expect_trace '<bash><scripts/test-linux.sh><-Xswiftc><-warnings-as-errors>'
+expect_trace '<bash><scripts/build-linux.sh><-Xswiftc><-warnings-as-errors>'
 expect_trace '<bash><scripts/test-asan-linux.sh>'
 expect_trace '<bash><scripts/test-tsan-linux.sh><--no-parallel>'
 expect_trace '<bash><scripts/run-benchmarks-linux.sh><--smoke>'

@@ -109,8 +109,6 @@ Native macOS builds and tests remain supported. See the
 [validation instructions](docs/VALIDATION.md) for shared configuration, scratch
 paths, container commands and the macOS checks.
 
-CI additionally tests release builds on macOS and Linux, runs the Linux suite
-under ThreadSanitizer and AddressSanitizer, checks optimized code generation and
-SwiftFormat, and builds the documentation with warnings treated as errors.
+See the [CI coverage](docs/VALIDATION.md#ci-hosts) for the hosted checks.
 
 Gangline is available under the [Apache License 2.0](LICENSE).

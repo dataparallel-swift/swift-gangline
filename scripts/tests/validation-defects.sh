@@ -129,4 +129,23 @@ expect_status 1 bash "${repo}/scripts/compare-index-benchmarks.sh" \
   "${scratch}/alias" "${scratch}/wrapper" "${scratch}/different" 1 1
 [[ ! -e "${scratch}/different" ]]
 
+# The macOS aggregate must use pinned preflight and stop before any build if
+# either style tool fails. Remaining checks are no-ops here, not real builds.
+for script in test-consumers check-codegen run-benchmarks-macos; do
+  cp "${ROOT_DIR}/scripts/tests/fixtures/validation-tool.sh" "${repo}/scripts/${script}.sh"
+done
+export GANGLINE_CHECK_SCRATCH_PATH="${scratch}/macos"
+: >"${MOCK_TRACE}"
+export MOCK_FORMAT_STATUS=21
+expect_status 21 /bin/bash "${repo}/scripts/check-macos.sh"
+! grep -Fq 'swift<test>' "${MOCK_TRACE}"
+unset MOCK_FORMAT_STATUS
+export MOCK_LINT_STATUS=22
+expect_status 22 /bin/bash "${repo}/scripts/check-macos.sh"
+! grep -Fq 'swift<test>' "${MOCK_TRACE}"
+unset MOCK_LINT_STATUS
+expect_status 0 /bin/bash "${repo}/scripts/check-macos.sh"
+grep -Fq "<--scratch-path><${scratch}/macos/debug><-Xswiftc><-warnings-as-errors>" "${MOCK_TRACE}"
+grep -Fq "<--configuration><release><--scratch-path><${scratch}/macos/release><-Xswiftc><-warnings-as-errors>" "${MOCK_TRACE}"
+
 printf 'Validation defect regression tests passed\n'

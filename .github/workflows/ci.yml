@@ -53,24 +53,24 @@ jobs:
       - name: Report toolchain
         run: swift --version
       - name: Test debug
-        env:
-          SWIFT_BUILD_CONFIGURATION: debug
-        run: scripts/test-linux.sh
+        run: scripts/check-linux.sh --log-dir .build/ci-logs --configuration debug tests
       - name: Test external consumers
-        run: scripts/test-consumers.sh
+        run: scripts/check-linux.sh --log-dir .build/ci-logs consumers
       - name: Test release
-        run: scripts/test-linux.sh
+        run: scripts/check-linux.sh --log-dir .build/ci-logs tests
       - name: Check optimized code generation
-        env:
-          GANGLINE_CODEGEN_SCRATCH_PATH: /tmp/swift-gangline-codegen
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          scripts/check-codegen.sh
+          scripts/check-linux.sh --log-dir .build/ci-logs codegen
       - name: Run benchmark smoke suite
         if: matrix.swift == '6.3.3'
-        env:
-          SWIFT_SCRATCH_PATH: /tmp/swift-gangline-benchmarks
-        run: scripts/run-benchmarks-linux.sh --smoke
+        run: scripts/check-linux.sh --log-dir .build/ci-logs benchmarks
+      - name: Retain validation logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-swift-${{ matrix.swift }}-logs
+          path: .build/ci-logs/
 
   macos:
     name: macOS / Xcode ${{ matrix.xcode }}
@@ -89,13 +89,13 @@ jobs:
       - name: Report toolchain
         run: swift --version
       - name: Test debug
-        run: swift test --scratch-path "$RUNNER_TEMP/swift-gangline-debug"
+        run: swift test --scratch-path "$RUNNER_TEMP/swift-gangline-debug" -Xswiftc -warnings-as-errors
       - name: Test external consumers
         env:
           GANGLINE_CONSUMER_SCRATCH_PATH: ${{ runner.temp }}/swift-gangline-consumers
         run: scripts/test-consumers.sh
       - name: Test release
-        run: swift test -c release --scratch-path "$RUNNER_TEMP/swift-gangline-release"
+        run: swift test -c release --scratch-path "$RUNNER_TEMP/swift-gangline-release" -Xswiftc -warnings-as-errors
       - name: Check optimized code generation
         env:
           GANGLINE_CODEGEN_SCRATCH_PATH: ${{ runner.temp }}/swift-gangline-codegen
@@ -125,7 +125,13 @@ jobs:
             --env GANGLINE_BACKEND_CONFORMANCE_ITERATIONS \
             --volume "$GITHUB_WORKSPACE:/workspace" --workdir /workspace \
             docker.io/library/swift:6.3.3-noble \
-            scripts/test-tsan-linux.sh
+            scripts/check-linux.sh --log-dir .build/ci-logs tsan
+      - name: Retain validation logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tsan-logs
+          path: .build/ci-logs/
 
   address-sanitizer:
     name: Linux / AddressSanitizer
@@ -138,7 +144,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Run tests under AddressSanitizer
-        run: scripts/test-asan-linux.sh
+        run: scripts/check-linux.sh --log-dir .build/ci-logs asan
+      - name: Retain validation logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: asan-logs
+          path: .build/ci-logs/
 
   documentation:
     name: Documentation

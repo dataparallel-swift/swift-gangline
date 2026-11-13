@@ -5,23 +5,18 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRATCH_ROOT="${GANGLINE_CHECK_SCRATCH_PATH:-/tmp/swift-gangline-check-macos}"
 
-printf '\n==> Checking formatting\n'
-swiftformat --lint \
-  "${ROOT_DIR}/Package.swift" \
-  "${ROOT_DIR}/Sources" \
-  "${ROOT_DIR}/Tests" \
-  "${ROOT_DIR}/Snippets" \
-  "${ROOT_DIR}/Benchmarks" \
-  --cache ignore
+printf '\n==> Running preflight\n'
+"${ROOT_DIR}/scripts/preflight.sh"
 
 printf '\n==> Testing debug configuration\n'
 swift test \
   --package-path "${ROOT_DIR}" \
-  --scratch-path "${SCRATCH_ROOT}/debug"
+  --scratch-path "${SCRATCH_ROOT}/debug" \
+  -Xswiftc -warnings-as-errors
 
 printf '\n==> Testing release configuration\n'
 GANGLINE_TEST_SCRATCH_PATH="${SCRATCH_ROOT}/release" \
-  "${ROOT_DIR}/scripts/test-macos.sh"
+  "${ROOT_DIR}/scripts/test-macos.sh" -Xswiftc -warnings-as-errors
 
 printf '\n==> Testing external consumers\n'
 GANGLINE_CONSUMER_SCRATCH_PATH="${SCRATCH_ROOT}/consumers" \

@@ -59,6 +59,12 @@ guarantee of matching code generation: retain both controls when investigating
 the remaining producer-specialization gap. `--smoke` also checks launch-dominated
 small inputs; no machine-independent timing assertion is made.
 
+`--filter "axis reduce /"` compares lazy ordered axis folds with raw strided
+loops for every axis of rank-two/three materialized sources, using Seq and
+matched-task-count Par controls. Input and output buffers are preallocated;
+a final mapped value is written directly to each output. See the
+[axis-fold methodology and results](../docs/AXIS-REDUCTION-BENCHMARKS.md).
+
 `--filter "reduction serial"` compares Seq chunk/tree terminals with exact-grouping
 raw-buffer controls and reused initialized scratch. These sources are statically
 visible at the terminal. Keep that distinct from runtime-selected stored Pulls

@@ -100,3 +100,13 @@ public func visibleSynchronousTreeReduction(
         scratch: storage, using: .sequential()
     )
 }
+
+public func visibleMatrixAxisReduction(_ output: UnsafeMutableBufferPointer<Double>, rows: Int, columns: Int) {
+    let source = Pull(shape: Shape(rows, columns)) { Double($0[0] * 3 + $0[1]) }
+    source.reduce(3.0, +).map { $0 * 0.5 + 1 }.drain(into: output, using: .sequential())
+}
+
+public func visibleVolumeAxisReduction(_ output: UnsafeMutableBufferPointer<Double>, planes: Int, rows: Int, columns: Int) {
+    let source = Pull(shape: Shape(planes, rows, columns)) { Double($0[0] + $0[1] + $0[2]) }
+    source.reduce(along: 0, 3.0, +).map { $0 * 0.5 + 1 }.drain(into: output, using: .sequential())
+}

@@ -45,6 +45,7 @@ let package = Package(
             name: "GanglineTests",
             dependencies: [
                 "Gangline",
+                "GanglineMulticore",
                 "GanglineSequential",
                 "GanglineTestKit",
             ]

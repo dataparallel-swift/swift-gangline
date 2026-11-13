@@ -1375,6 +1375,16 @@ private func makeBenchmarks(configuration: Configuration) -> [Benchmark] {
         ),
         taskCount: processorCount
     ))
+    benchmarks.append(contentsOf: makeAxisReductionBenchmarks(
+        rows: configuration.rank2Side - 3,
+        columns: configuration.rank2Side + 5,
+        shape: Shape(
+            configuration.rank3Shape.extent[0] - 3,
+            configuration.rank3Shape.extent[1] + 5,
+            configuration.rank3Shape.extent[2] + 1
+        ),
+        taskCount: processorCount
+    ))
     return benchmarks
 }
 

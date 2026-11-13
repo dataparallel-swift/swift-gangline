@@ -119,12 +119,25 @@ separate uniqueness or copy-on-shared design.
 
 ## Collective workspace boundary
 
-Collectives accept caller-supplied initialized scratch and output endpoints.
+The lazy axis fold, Pull.reduce(along:_:_:), captures the source, initial
+accumulator, combining function and axis extent in a new producer. Each result
+coordinate reconstructs the source coordinate by inserting the folded axis,
+then iterates that axis locally. It needs no intermediate element storage or
+backend launch; a later terminal drives the reduced output domain. Unlike a
+prepared whole-source reduction, its deferred result has no scratch lifetime
+dependency. Rank arithmetic is validated at construction; the rank-one/two/three
+forwarders supply statically known result ranks. Constructor layers stay inline
+so their captured source and combiner can specialize into the final consumer;
+the [axis-fold benchmarks](AXIS-REDUCTION-BENCHMARKS.md) record the codegen gate.
+Ordered-fold usage and failures belong to the
+[reduction guide](../Sources/Gangline/Gangline.docc/Articles/Reductions.md).
+
+Multi-pass reduction terminals accept caller-supplied initialized scratch and output endpoints.
 There is no allocation-owning reduction overload and no generic scratch-count
 query. Different algorithms may require different sizes, layouts, or kinds of
 workspace. Pull.reduceTree and treeReductionScratchCount expose the initial
 fixed-tree algorithm; their usage contract is in
-[Tree Reduction](../Sources/Gangline/Gangline.docc/Articles/Reductions.md).
+[Reductions](../Sources/Gangline/Gangline.docc/Articles/Reductions.md).
 
 For a level of n elements, the next level contains ceil(n / 2) elements and
 occupies the next contiguous region of scratch. Summing these region counts

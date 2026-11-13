@@ -1,8 +1,59 @@
 # Reductions
 
-Reduce a source with fixed grouping, reusable scratch, and a composable final sink.
+Fold one axis lazily, or reduce an entire source through an explicit final sink.
 
 ## Overview
+
+Choose `Pull.reduce(along:_:_:)` for an ordered fold of one axis that returns a
+lazy source. Choose `reduceTree` or `reduceChunks` for a whole-source reduction
+driven immediately through a backend and an explicit scalar sink.
+
+### Ordered Axis Fold
+
+`Pull.reduce(along:_:_:)` removes the selected axis, leaving the other axes in
+their original order. The default is the last logical axis: rows of a matrix
+reduce to a vector, and a vector reduces to a rank-zero scalar source. For a
+materialized row-major source this is the contiguous axis; after transposition
+or other routing it need not be physically contiguous.
+
+Each output is a sequential left fold in increasing coordinate order:
+
+```text
+combine(combine(combine(initialResult, x[0]), x[1]), x[2])
+```
+
+The initial result is used once per output. It need not be an identity, and
+the combining function need not be associative or commutative. An empty reduced
+axis yields the initial result at each output coordinate without producing
+source elements or invoking the combiner. An empty retained axis yields no
+outputs. The accumulator may have a different type from the source element;
+it must be `Sendable` because the initial value is captured by the new producer.
+`@Sendable` on the combiner constrains its captures independently.
+
+@Snippet(path: "AxisReduction", slice: "example")
+
+Construction does no element work. Producing an output performs its whole fold;
+reading it again repeats that fold. Source and combining errors keep the same
+typed `Failure`, stopping that output at its first failure. No scratch or
+intermediate element array is needed. Arithmetic and routing after the fold
+remain lazy, as in the reversed row means above. Draining through a backend can
+evaluate different outputs concurrently, but never changes the order within a
+fold. Rank-one input has just one output and therefore no output-level
+parallelism. The fold itself adds no cancellation checks.
+
+Source rank must be positive and the axis must be in `0..<Rank`. Source ranks
+one through three infer result ranks zero through two. Higher ranks use return
+type context, since Swift cannot express the rank subtraction in a generic
+return type:
+
+```swift
+let totals: Pull<3, Never, Double> = rankFourSource.reduce(along: 2, 0, +)
+```
+
+The general form checks at construction that result rank equals source rank
+minus one. Result shapes follow the normal `Shape` size constraints.
+
+### Whole-Source Tree Reduction
 
 `Pull.reduceTree(_:_:into:scratch:using:with:)` is an explicit-sink terminal.
 It requires `Element: Sendable`: the caller-supplied initial result
@@ -103,8 +154,9 @@ slot. All borrowed allocations remain valid across the awaited terminals.
 @Snippet(path: "ReductionFusion", slice: "example")
 
 For an empty input, an average needs an explicit policy; division by the element
-count is not generally a suitable empty-input result. Axis-wise reduction is
-not provided by this operation: it reduces the entire source to one scalar.
+count is not generally a suitable empty-input result. These terminal algorithms
+reduce the entire source to one scalar; use the lazy axis fold above to retain
+the other dimensions.
 
 ### Failures And Cancellation
 

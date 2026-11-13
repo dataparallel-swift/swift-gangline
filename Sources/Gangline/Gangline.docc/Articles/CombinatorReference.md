@@ -4,9 +4,11 @@ Choose a lazy combinator by the element or index relationship it describes.
 
 ## Overview
 
-Gangline's current combinators are non-terminal and index-local. They return a
-new `Pull` or `Push` without executing the pipeline or allocating intermediate
-element storage.
+Gangline's lazy combinators are non-terminal. They return a new `Pull` or `Push`
+without executing the pipeline or allocating intermediate element storage.
+
+Most are index-local; the ordered axis fold reads a line of source elements
+for each output rather than just one source coordinate.
 
 ### Construct Domains
 
@@ -57,6 +59,13 @@ unique unless repeated concurrent writes are valid for the destination.
 `setFailureType(to:)` widens a nonthrowing pipeline without introducing a
 failure. `mapError(_:)` maps an existing typed failure. Combined operands must
 use the same failure type.
+
+### Fold One Axis
+
+`source.reduce(along:_:_:)` sequentially folds each line along an axis, removing
+that dimension. It defaults to the last logical axis and returns a lazy `Pull`;
+later element transformations and routing can still fuse with its final value.
+See <doc:Reductions> for ordering, empty axes and result-rank inference.
 
 ### Choose Member or Free-Function Syntax
 

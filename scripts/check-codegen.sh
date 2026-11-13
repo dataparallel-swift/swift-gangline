@@ -95,6 +95,8 @@ SYNC_TERMINAL_IR="$(extract_mangled_function visibleSynchronousTerminaly)"
 SYNC_ARRAY_IR="$(extract_mangled_function visibleSynchronousArrayy)"
 SYNC_CHUNKS_IR="$(extract_mangled_function visibleSynchronousChunkReduction)"
 SYNC_TREE_IR="$(extract_mangled_function visibleSynchronousTreeReduction)"
+AXIS_MATRIX_IR="$(extract_mangled_function visibleMatrixAxisReduction)"
+AXIS_VOLUME_IR="$(extract_mangled_function visibleVolumeAxisReduction)"
 
 [[ -n "${VISIBLE_INDEX_IR}" ]] || fail "visible Index probe marker is missing"
 [[ -n "${CROSS_MODULE_INDEX_IR}" ]] || fail "cross-module Index probe marker is missing"
@@ -190,6 +192,16 @@ for reduction in "${SYNC_CHUNKS_IR}" "${SYNC_TREE_IR}"; do
   fi
 done
 
+for reduction in "${AXIS_MATRIX_IR}" "${AXIS_VOLUME_IR}"; do
+  [[ -n "${reduction}" ]] || fail "axis reduction probe marker is missing"
+  if grep -Eq 'call [^@]* %[[:alnum:]_.]+\(|swift_allocObject|swift_slowAlloc|swift_retain|swift_release' <<<"${reduction}"; then
+    fail "axis reduction retained indirect calls, closure allocation or ownership overhead"
+  fi
+  additions="$(grep -Ec 'fadd double|call .*llvm\.vector\.reduce\.fadd' <<<"${reduction}" || true)"
+  [[ "${additions}" -ge 2 ]] || fail "axis reduction did not expose both its ordered fold and final map"
+  grep -Eq 'store (double|<[0-9]+ x double>)' <<<"${reduction}" || fail "axis reduction did not expose its final mapped write"
+done
+
 printf 'codegen checks passed\n'
 printf '  Index<2>: scalarized in visible and opaque cross-module calls\n'
 printf '  Index ranks zero/one/three: erased or scalar opaque-call arguments, no aggregate storage\n'
@@ -197,6 +209,7 @@ printf '  visible pointwise pipeline: no indirect calls or closure allocation\n'
 printf '  synchronous terminal: visible output loop, no indirect calls or closure ownership overhead\n'
 printf '  synchronous Array: %s\n' "${ARRAY_NOTE}"
 printf '  synchronous reductions: %s\n' "${REDUCTION_NOTE}"
+printf '  lazy axis reductions: visible rank-two/three folds and mapped writes, no closure overhead\n'
 printf '  opaque pointwise pipeline: %s indirect call(s), reported only\n' "${OPAQUE_INDIRECT_CALLS}"
 printf '  optimized IR: %s\n' "${IR_PATH}"
 printf '  Index/Shape constructors: inferred ranks and eight expected compile-time rejections\n'

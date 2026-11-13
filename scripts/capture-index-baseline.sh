@@ -34,9 +34,9 @@ uname -a >"${OUTPUT}/host.txt"
 git rev-parse HEAD >"${OUTPUT}/revision.txt"
 git status --short >"${OUTPUT}/status.txt"
 git diff -- Sources Benchmarks scripts >"${OUTPUT}/working.patch"
+BENCHMARK_SOURCES=(Benchmarks/Sources/GanglineBenchmarks/*.swift)
 for source in \
-  Benchmarks/Sources/GanglineBenchmarks/main.swift \
-  Benchmarks/Sources/GanglineBenchmarks/Multidimensional.swift \
+  "${BENCHMARK_SOURCES[@]}" \
   scripts/capture-index-baseline.sh \
   Sources/GanglineCore/Index.swift Sources/GanglineCore/Shape.swift \
   Sources/GanglineCore/Pull.swift Sources/Gangline/Combinators/Transpose.swift \
@@ -52,8 +52,7 @@ MODULE_PATH="${BIN_PATH}/Modules"
 [[ -d "${MODULE_PATH}" ]] || MODULE_PATH="${BIN_PATH}"
 swiftc -swift-version 6 -O -whole-module-optimization -module-name GanglineBenchmarks \
   -module-cache-path "${SCRATCH}/ir-cache" -I "${MODULE_PATH}" -emit-ir \
-  "${ROOT_DIR}/Benchmarks/Sources/GanglineBenchmarks/main.swift" \
-  "${ROOT_DIR}/Benchmarks/Sources/GanglineBenchmarks/Multidimensional.swift" \
+  "${BENCHMARK_SOURCES[@]}" \
   -o "${OUTPUT}/benchmarks.ll"
 cp "${BIN_PATH}/GanglineBenchmarks" "${OUTPUT}/GanglineBenchmarks"
 if command -v sha256sum >/dev/null 2>&1; then

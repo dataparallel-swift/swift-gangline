@@ -23,6 +23,111 @@ private enum ScatterFailure: Error, Equatable, Sendable {
 
 @Suite("Scatter")
 struct ScatterTests {
+    @Test func valueRoutesIgnoreSourceCoordinatesAndRemainLazy() {
+        let calls = Mutex<[(Index<1>, Int)]>([])
+        let destination = Push<1, Never, Int>(shape: Shape(3)) { index, value in
+            calls.withLock { $0.append((index, value)) }
+        }
+        let sink = scatter(into: destination, shape: Shape(2, 2))
+
+        #expect(sink.shape == Shape(2, 2))
+        #expect(calls.withLock { $0.isEmpty })
+        sink.consume((Index(2), 17), at: Index(0, 0))
+        sink.consume((Index(0), 23), at: Index(0, 0))
+
+        let received = calls.withLock { $0 }
+        #expect(received.map { $0.0 } == [Index(2), Index(0)])
+        #expect(received.map { $0.1 } == [17, 23])
+    }
+
+    @Test func valueRoutesChangeRanks() {
+        let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 4)
+        buffer.initialize(repeating: -1)
+        defer {
+            buffer.deinitialize()
+            buffer.deallocate()
+        }
+
+        let destination = Push(shape: Shape(2, 2), into: buffer)
+        let sink = scatter(into: destination, shape: Shape(4))
+        let values = Pull(from: [
+            (Index(1, 1), 10), (Index(0, 1), 20),
+            (Index(1, 0), 30), (Index(0, 0), 40),
+        ])
+        sink.drain(from: values, using: .sequential())
+
+        #expect(Array(buffer) == [40, 20, 30, 10])
+
+        let scalar = scatter(into: destination, shape: Shape())
+        scalar.drain(from: fill(shape: scalar.shape, repeating: (Index(1, 0), 99)), using: .sequential())
+        #expect(buffer[2] == 99)
+    }
+
+    @Test func valueRoutesSupportEmptyInputsAndDiscardDestinations() {
+        let calls = Mutex(0)
+        let destination = Push<0, Never, Int>(shape: Shape()) { _, _ in
+            calls.withLock { $0 += 1 }
+        }
+        let empty = scatter(into: destination, shape: Shape(3, 0))
+        empty.drain(from: fill(shape: empty.shape, repeating: (Index(), 7)), using: .sequential())
+        #expect(calls.withLock { $0 } == 0)
+
+        let sink = scatter(into: destination, shape: Shape(1))
+        sink.drain(from: fill(shape: sink.shape, repeating: (Index(), 7)), using: .sequential())
+        #expect(calls.withLock { $0 } == 1)
+
+        let ignored = scatter(into: discard(shape: Shape(2, 3), as: String.self), shape: Shape(2))
+        ignored.drain(from: Pull(from: [(Index(1, 2), "a"), (Index(0, 0), "b")]), using: .sequential())
+    }
+
+    @Test func valueRoutesPreserveTypedDestinationFailuresAndFanoutOrder() {
+        let destination = Push<1, ScatterFailure, Int>(shape: Shape(3)) {
+            (index: Index<1>, _: Int) throws(ScatterFailure) in
+            throw .rejected(index[0])
+        }
+        let calls = Mutex(0)
+        let second = Push<1, ScatterFailure, (Index<1>, Int)>(shape: Shape(1)) { _, _ in
+            calls.withLock { $0 += 1 }
+        }
+        let sink = scatter(into: destination, shape: second.shape) &&& second
+
+        #expect(throws: ScatterFailure.rejected(2)) {
+            try sink.drain(from: fill(shape: sink.shape, repeating: (Index(2), 42))
+                .setFailureType(to: ScatterFailure.self), using: .sequential())
+        }
+        #expect(calls.withLock { $0 } == 0)
+    }
+
+    @Test func valueRoutesAccumulateAndFanOutWithoutReproducingTheSource() {
+        let bins = UnsafeMutableBufferPointer<Double>.allocate(capacity: 3)
+        let audit = UnsafeMutableBufferPointer<Double>.allocate(capacity: 4)
+        bins.initialize(repeating: 0)
+        audit.initialize(repeating: 0)
+        defer {
+            bins.deinitialize()
+            bins.deallocate()
+            audit.deinitialize()
+            audit.deallocate()
+        }
+
+        let calls = Mutex(0)
+        let source = Pull(from: [(2, 1.5), (0, 2.0), (2, 0.5), (1, 3.0)]).map { bin, weight in
+            calls.withLock { $0 += 1 }
+            return (Index(bin), weight)
+        }
+        let accumulating = Push(into: bins).contramap(with: Pull(from: UnsafeBufferPointer(bins))) { weight, old in
+            old + weight
+        }
+        let routed = scatter(into: accumulating, shape: source.shape)
+        let recorded = Push(into: audit).contramap { (pair: (Index<1>, Double)) in pair.1 }
+
+        #expect(calls.withLock { $0 } == 0)
+        (routed &&& recorded).drain(from: source, using: .sequential())
+        #expect(calls.withLock { $0 } == 4)
+        #expect(Array(bins) == [2, 3, 2])
+        #expect(Array(audit) == [1.5, 2, 0.5, 3])
+    }
+
     @Test func routesPermutation() {
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 4)
         buffer.initialize(repeating: 0)

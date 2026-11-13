@@ -51,8 +51,24 @@ indexes to one destination and would need an explicit collision policy.
 to produce. ``scatter(into:shape:index:)`` maps each source coordinate to an
 optional sink coordinate.
 
-Scatter may drop elements by returning `nil`. Non-`nil` destinations must be
-unique unless repeated concurrent writes are valid for the destination.
+``scatter(into:shape:)`` instead consumes `(destinationIndex, payload)` pairs.
+The destination comes from each value rather than its source coordinate, so
+computed contributions do not need to reproduce their source to recover a
+route. Its `shape` is the contribution domain, not the destination shape.
+
+Only the index-directed overload can drop an element by returning `nil`.
+Both forms require valid destination coordinates and leave repeated-write
+behavior to the destination and backend. Neither provides accumulation or
+atomicity. For example, a weighted histogram can use an accumulating sink with
+sequential execution:
+
+@Snippet(path: "IndexRouting", slice: "histogram")
+
+The repeated bins in this example are not safe with a concurrent backend:
+reading and updating a bin is not atomic. Use unique destinations or a sink
+that supports concurrent repeated writes for concurrent execution. Fan-out
+after routing, or fan-out of the contribution sink with `&&&`, composes without
+reproducing the source for each branch.
 
 ### Adapt Failures
 
@@ -112,6 +128,7 @@ fan-out.
 
 - ``gather(_:shape:index:)``
 - ``scatter(into:shape:index:)``
+- ``scatter(into:shape:)``
 - ``Pull/broadcast(to:)``
 
 ## See Also

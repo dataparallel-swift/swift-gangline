@@ -98,6 +98,7 @@ SYNC_TREE_IR="$(extract_mangled_function visibleSynchronousTreeReduction)"
 AXIS_MATRIX_IR="$(extract_mangled_function visibleMatrixAxisReduction)"
 AXIS_VOLUME_IR="$(extract_mangled_function visibleVolumeAxisReduction)"
 ROUTING_IR="$(extract_mangled_function visibleSynchronousRouting)"
+VALUE_SCATTER_IR="$(extract_mangled_function visibleSynchronousValueScatter)"
 BROADCAST_IR="$(extract_mangled_function visibleSynchronousBroadcast)"
 
 [[ -n "${VISIBLE_INDEX_IR}" ]] || fail "visible Index probe marker is missing"
@@ -204,7 +205,7 @@ for reduction in "${AXIS_MATRIX_IR}" "${AXIS_VOLUME_IR}"; do
   grep -Eq 'store (double|<[0-9]+ x double>)' <<<"${reduction}" || fail "axis reduction did not expose its final mapped write"
 done
 
-for routed in "${ROUTING_IR}" "${BROADCAST_IR}"; do
+for routed in "${ROUTING_IR}" "${VALUE_SCATTER_IR}" "${BROADCAST_IR}"; do
   [[ -n "${routed}" ]] || fail "index-routing probe marker is missing"
   if grep -Eq 'call [^@]* %[[:alnum:]_.]+\(|swift_allocObject|swift_slowAlloc|swift_retain|swift_release' <<<"${routed}"; then
     fail "index-routing pipeline retained indirect calls, closure allocation or ownership overhead"
@@ -220,7 +221,7 @@ printf '  synchronous terminal: visible output loop, no indirect calls or closur
 printf '  synchronous Array: %s\n' "${ARRAY_NOTE}"
 printf '  synchronous reductions: %s\n' "${REDUCTION_NOTE}"
 printf '  lazy axis reductions: visible rank-two/three folds and mapped writes, no closure overhead\n'
-printf '  index routing: slice/split/concat/shifted/broadcast drains, no closure overhead\n'
+printf '  index routing: slice/split/concat/shifted/broadcast/value-scatter drains, no closure overhead\n'
 printf '  opaque pointwise pipeline: %s indirect call(s), reported only\n' "${OPAQUE_INDIRECT_CALLS}"
 printf '  optimized IR: %s\n' "${IR_PATH}"
 printf '  Index/Shape constructors: inferred ranks and eight expected compile-time rejections\n'

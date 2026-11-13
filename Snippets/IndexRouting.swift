@@ -43,6 +43,30 @@ func indexRouting() -> (
 
 // snippet.end
 
+// snippet.histogram
+
+func weightedHistogram() -> [Double] {
+    let contributions = Pull(from: [(2, 1.5), (0, 2.0), (2, 0.5), (1, 3.0)])
+        .map { bin, weight in (Index(bin), weight) }
+    var bins = [Double](repeating: 0, count: 3)
+    bins.withUnsafeMutableBufferPointer { buffer in
+        let previous = Pull(from: UnsafeBufferPointer(buffer))
+        let accumulating = Push(into: buffer).contramap(with: previous) { weight, old in
+            old + weight
+        }
+        let routed = scatter(into: accumulating, shape: contributions.shape)
+        routed.drain(from: contributions, using: .sequential())
+    }
+    return bins
+}
+
+// snippet.end
+
+@Test
+func weightedHistogramExample() {
+    #expect(weightedHistogram() == [2, 3, 2])
+}
+
 @Test
 func indexRoutingExample() {
     let values = indexRouting()

@@ -80,6 +80,19 @@ public func visibleSynchronousRouting(
         .drain(from: concat(parts.left, parts.right).map { $0 * 2 }, using: .sequential())
 }
 
+public func visibleSynchronousValueScatter(
+    _ input: UnsafeBufferPointer<Double>,
+    _ output: UnsafeMutableBufferPointer<Double>
+) {
+    let source = Pull(from: input)
+    let count = input.count
+    let contributions = zip(indices(shape: source.shape), source).map { index, value in
+        (Index(count - 1 - index[0]), value * 2)
+    }
+    scatter(into: Push(into: output), shape: source.shape)
+        .drain(from: contributions, using: .sequential())
+}
+
 public func visibleSynchronousBroadcast(
     _ row: UnsafeBufferPointer<Double>,
     _ output: UnsafeMutableBufferPointer<Double>,

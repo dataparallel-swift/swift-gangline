@@ -71,8 +71,11 @@ Correctness-only reference backends may deliberately omit it.
 Task cancellation is cooperative and observing it is an optional backend
 policy. A cancellation-aware backend includes cancellation in `BackendFailure`,
 reports it through `Errors.backend`, and may skip indexed bodies
-that have not begun. A backend with `BackendFailure == Never` ignores task cancellation
-and continues to normal completion or a body failure.
+that have not begun. `BackendFailure == Never` excludes backend-origin
+cancellation failures: cancellation alone must not truncate successful execution.
+It does not imply shielding the body from task cancellation state. Bodies may
+observe that state and throw their own cancellation error, which remains a
+body failure. A backend must document the task scope in which it invokes bodies.
 
 Cancellation never weakens the completion barrier. Every body that began must
 finish, every submitted operation must reach a terminal state, and completed

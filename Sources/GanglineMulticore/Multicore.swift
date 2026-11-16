@@ -22,10 +22,14 @@ import GanglineCore
 /// intended for synchronous, CPU-bound body work; it does not own a dedicated
 /// thread pool.
 ///
-/// The backend cannot fail independently of the body and deliberately ignores
-/// task cancellation, so its `BackendFailure` type is `Never`. Body invocations may
-/// continue after another invocation throws. The reported body failure is
-/// selected nondeterministically after every submitted child task completes.
+/// The backend does not stop work or report a backend failure due to task
+/// cancellation, so its `BackendFailure` type is `Never`. Child tasks inherit
+/// cancellation from the caller; bodies can observe their child's state without
+/// shielding. Cancelling one child affects later bodies in that chunk, not its
+/// siblings or parent. A body-thrown cancellation error is still a body failure.
+/// Body invocations may continue after another invocation throws. One body
+/// failure is selected nondeterministically after every submitted child joins;
+/// selection has no fairness or uniform sampling guarantee.
 public struct Par<BodyFailure: Error>: AsynchronousBackend {
     public typealias Errors = BodyErrors<BodyFailure>
     public typealias Context = MulticoreContext
@@ -117,6 +121,8 @@ public struct MulticoreContext: Hashable, Sendable {
     /// An execution with fewer elements submits at most one task per
     /// element. The backend may submit fewer tasks after chunking the index
     /// domain.
+    /// Large explicit limits can create one child task per element and incur
+    /// substantial scheduling overhead; this is not a worker-thread count.
     public let maximumTaskCount: Int
 
     /// Creates a scheduling context.

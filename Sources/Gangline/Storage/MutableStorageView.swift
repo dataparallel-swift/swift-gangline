@@ -18,8 +18,9 @@ import GanglineCore
 ///
 /// Copies share the endpoints; they do not copy storage or establish exclusive
 /// access. `Sendable` permits transferring the endpoints, not arbitrary
-/// concurrent access to their storage. See <doc:TerminalStorage> for ownership
-/// and concurrent-access responsibilities.
+/// concurrent access to their storage or mutable objects referenced by elements.
+/// Retaining an owner preserves lifetime, not thread safety or exclusive access.
+/// See <doc:TerminalStorage> for ownership and concurrent-access responsibilities.
 public struct MutableStorageView<let Rank: Int, Element>: Sendable {
     /// Reads the current contents, not a snapshot.
     public let source: Pull<Rank, Never, Element>

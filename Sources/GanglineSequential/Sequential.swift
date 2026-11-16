@@ -18,9 +18,10 @@ import GanglineCore
 ///
 /// `Seq` runs each index synchronously on the calling thread in row-major order. It is useful
 /// for tests, debugging, and as the semantic reference for concurrent backends.
-/// It deliberately ignores task cancellation, runs the complete shape, and
-/// retains `BackendFailure == Never`; use a cancellation-aware backend when cooperative
-/// cancellation is required. Its `Backend.Context` is `Void`, so omitted
+/// It does not stop work or report a backend failure due to task cancellation.
+/// Bodies run in the calling task, when there is one, and can observe its
+/// cancellation state; `Seq` does not shield them. A body-thrown cancellation
+/// error is still a body failure. Its `Backend.Context` is `Void`, so omitted
 /// contexts have no runtime payload. Prefer `using: .sequential()` at terminals
 /// to infer the body error and select the synchronous interface in any scope.
 public struct Seq<BodyFailure: Error>: SynchronousBackend {
@@ -31,7 +32,7 @@ public struct Seq<BodyFailure: Error>: SynchronousBackend {
     public init() {}
 
     /// Runs `body` once for each index in `shape`, in row-major order, without
-    /// observing task cancellation.
+    /// checking task cancellation in the backend. Body failures stop the loop.
     @inlinable
     public static func parallelFor<let Rank: Int>(
         _ shape: Shape<Rank>,

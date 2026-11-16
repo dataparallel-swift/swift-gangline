@@ -44,9 +44,10 @@ public protocol AsynchronousBackend: Sendable {
     ///
     /// Examples include failures while allocating backend resources, launching
     /// work, or synchronizing at the completion barrier. A backend that cannot
-    /// fail independently of the body uses `Never`. A backend that observes task
-    /// cancellation must represent cancellation in this type; a backend whose
-    /// failure is `Never` necessarily ignores task cancellation.
+    /// fail independently of the body uses `Never`. A backend that stops work
+    /// because of task cancellation reports it through this type. `Never`
+    /// excludes backend-origin cancellation failures; it does not mask task
+    /// cancellation state or prevent the body from throwing its own error.
     typealias BackendFailure = Errors.BackendFailure
 
     /// The error thrown by execution, simplified by the selected error policy.
@@ -112,6 +113,11 @@ public protocol AsynchronousBackend: Sendable {
     /// submitted command reaches a terminal state before returning; abandoning
     /// work that can still access the body or captured storage violates this
     /// protocol.
+    ///
+    /// A backend that does not react to cancellation must still complete the
+    /// whole domain on success. This does not imply cancellation shielding:
+    /// body code may observe its current task's cancellation state and react
+    /// independently. Task scope and cancellation visibility are backend-specific.
     ///
     /// Cancellation thrown explicitly by `body` remains a `.body` failure. Code
     /// lowered to a device must not assume that Swift task-cancellation APIs are

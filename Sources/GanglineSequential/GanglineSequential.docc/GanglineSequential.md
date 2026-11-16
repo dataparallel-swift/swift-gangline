@@ -15,6 +15,11 @@ allows generic async code to use the same implementation without offloading it.
 Terminals therefore expose only the pipeline's typed failure, or are
 nonthrowing when the pipeline also has `Failure == Never`.
 
+The backend does not stop work or report a backend failure due to task
+cancellation. Bodies execute in the calling task, when present, and can observe
+its cancellation state; no cancellation shielding is installed. An error thrown
+by the body, including cancellation, stops execution and is reported directly.
+
 ## Topics
 
 ### Reference Backend

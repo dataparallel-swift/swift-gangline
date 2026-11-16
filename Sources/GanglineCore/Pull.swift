@@ -52,6 +52,11 @@
 ///     0
 /// }
 /// ```
+///
+/// `Sendable` describes the source's captured producer, not its `Element` type
+/// or ownership of values it returns. Borrowed storage still requires
+/// caller-managed lifetime; mutable state reachable through elements requires
+/// compatible access across all evaluations.
 public struct Pull<let Rank: Int, Failure: Error, Element>: Sendable {
     /// The index domain of this source.
     public let shape: Shape<Rank>
@@ -94,7 +99,9 @@ public struct Pull<let Rank: Int, Failure: Error, Element>: Sendable {
     /// Reads may happen concurrently and in any order. Do not mutate,
     /// deinitialize, or otherwise access the storage incompatibly while an
     /// operation may evaluate this source. The caller is responsible for any
-    /// synchronization required by concurrent access.
+    /// synchronization required by concurrent access, including access to mutable
+    /// objects referenced by elements. Distinct slots can hold the same object;
+    /// reading a reference does not copy its object or transfer exclusive ownership.
     ///
     /// This overload preserves an explicitly chosen failure type even though
     /// buffer access cannot introduce that failure.
@@ -127,6 +134,8 @@ public struct Pull<let Rank: Int, Failure: Error, Element>: Sendable {
     /// some elements may already have been assigned and others may be
     /// unchanged. Because the buffer was already initialized, normal buffer
     /// cleanup remains valid after failure.
+    /// The raw buffer does not enforce isolation of mutable objects referenced
+    /// by elements; prevent conflicting accesses through other aliases.
     ///
     /// Producer errors are body failures. The backend's error policy reports
     /// direct errors or an ``ExecutionError`` preserving their origin.
@@ -183,6 +192,8 @@ public struct Pull<let Rank: Int, Failure: Error, Element>: Sendable {
     /// before deallocation; this operation does not provide that tracking.
     /// Storage containing `BitwiseCopyable` elements may be discarded without
     /// element destruction.
+    /// Distinct destination slots do not establish exclusive ownership of any
+    /// mutable objects referenced by the produced elements.
     ///
     /// Producer errors are body failures. The backend's error policy reports
     /// direct errors or an ``ExecutionError`` preserving their origin.
@@ -279,6 +290,7 @@ public extension Pull where Rank == 1, Failure == Never {
     ///
     /// This overload lets the common non-throwing case infer `Failure == Never`.
     /// The source does not own or extend the lifetime of the buffer storage.
+    /// It has the same concurrent-access requirements as `init(shape:from:)`.
     @inlinable
     init(from buffer: UnsafeBufferPointer<Element>) {
         self.init(_from: buffer)

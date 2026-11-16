@@ -79,6 +79,28 @@ initializing `Push` additionally carries the partial-initialization contract.
 > Gangline does not extend pointer lifetimes or enforce exclusivity after a
 > `Pull` or `Push` captures the storage.
 
+### Endpoint Sendability And Referenced Values
+
+A `Pull` or `Push` is a transferable description of an indexed operation. Its
+`Sendable` conformance does not make `Element` conform to `Sendable`, copy
+referenced objects, or establish exclusive ownership of the values produced or
+consumed. A producer can create a fresh non-Sendable object for local use in one
+body; that is different from sharing an existing mutable object between bodies.
+
+At raw-buffer boundaries the caller supplies the lifetime, aliasing and
+synchronization guarantees that Swift cannot check through the pointer.
+Those obligations extend to mutable state reachable through elements, not just
+the buffer slots. For example, two distinct slots can hold the same class
+instance. Transforms that mutate that instance may race even when the source
+only reads its buffer and the output slots are disjoint. Other aliases held by
+the caller can conflict in the same way.
+
+Use disjoint mutable state, synchronization, or an ordering that prevents
+conflicting accesses. The completion barrier orders finished work before
+subsequent reuse; it does not make conflicting accesses during execution safe.
+An unsafe pointer capture is not a checked ownership transfer, and retaining
+the allocation does not resolve aliases to its elements or referenced objects.
+
 ### Paired Mutable Storage
 
 ``MutableStorageView`` pairs a nonthrowing source and sink over the same
@@ -105,7 +127,9 @@ make shared mutable storage generally thread-safe. Concurrent reads are
 permitted. Writes must address disjoint logical storage or be synchronized;
 reads overlapping writes also require synchronization or a defined ordering.
 Different indices alone do not prove disjoint storage if an adapter aliases
-them. Join all outstanding work before conflicting reuse or deallocation.
+them, or disjoint mutable state if elements reference the same object. The
+referenced-value obligations above still apply when an adapter retains its owner.
+Join all outstanding work before conflicting reuse or deallocation.
 The view does not enforce these access responsibilities, and even a sequential
 backend cannot make an arbitrary overlapping in-place transformation correct.
 

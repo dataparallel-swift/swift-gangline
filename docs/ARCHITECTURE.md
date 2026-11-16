@@ -55,6 +55,15 @@ owner field in Gangline. Borrowed pointer adapters remain possible and do not
 gain retention merely by being paired. Storage identity and index mapping are
 semantic obligations: shape equality alone cannot establish them.
 
+Endpoint sendability follows the captured `@Sendable` operation rather than an
+`Element: Sendable` constraint: producing or consuming a value locally is not
+the same operation as transferring that value between tasks. Raw pointer
+captures use an internal unchecked descriptor wrapper; ownership and access
+cannot be recovered from the descriptor itself. Retention, disjoint slot
+mapping and exclusive access to referenced mutable state are separate concerns.
+Their caller-facing requirements belong in the Terminal Storage guide linked
+above; broader transfer annotations remain a separate design investigation.
+
 The prototype owner demonstrated asynchronous initialization, arbitrary-progress
 cleanup and retained shaped endpoints. Its removal is deliberate: those
 capabilities belong to the concrete storage owner, not a second allocation

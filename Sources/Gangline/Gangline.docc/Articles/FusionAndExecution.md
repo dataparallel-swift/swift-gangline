@@ -83,9 +83,39 @@ throws. Completion is a barrier for all body invocations that did start.
 Task cancellation is cooperative and backend-specific. A cancellation-aware
 backend may skip work that has not begun and reports cancellation through its
 backend failure channel, but it must still wait for all started or submitted
-work to reach the completion barrier. Backends with `BackendFailure == Never` ignore
-task cancellation. GPU backends may have to wait for an already submitted
+work to reach the completion barrier. `BackendFailure == Never` excludes
+backend-origin cancellation failures, not cancellation visible to or thrown by
+the body. GPU backends may have to wait for an already submitted
 command because cancellation does not imply device preemption.
+
+### Built-In Backend Policies
+
+| Behavior | Seq | Par |
+| --- | --- | --- |
+| Order and task scope | Row-major on the calling thread, in the calling task when present | Contiguous row-major chunks in structured child tasks; chunks may run concurrently and in any order |
+| Backend response to cancellation | No cancellation checks or early stop | No cancellation checks or early stop, including before chunk submission |
+| Cancellation visible to bodies | Calling task's state; no shielding | Child task's state, inheriting caller cancellation; no shielding |
+| Failure policy | BodyErrors: only body failures | BodyErrors: only body failures |
+| After a body throws | Stops at that index | Skips the rest of that chunk; other submitted chunks may continue |
+| Reported body failure | First in row-major order | One nondeterministically selected failure, with no fairness or uniform sampling guarantee |
+| Completion | Every started body has finished before return or throw | Every submitted child has joined before return or throw |
+
+Cancellation alone does not truncate either backend's domain or make execution
+throw. This does **not** make the body cancellation-invariant: a producer that
+reads `Task.isCancelled` can return different values in a cancelled task. If a
+fallible body explicitly throws a cancellation error, it follows the normal body
+failure path even though the backend's own failure type is `Never`.
+
+In Par, cancelling the current child task affects later body invocations in the
+same chunk, but does not cancel sibling chunks or the caller. The chunk boundary
+is a scheduling detail, not an index-local cancellation scope. Keep numerical
+producers independent of ambient task state when reproducible values are needed.
+
+Gangline does not install cancellation shields. On Swift 6.4 and compatible
+runtimes, callers can explicitly scope shielding with
+[`withTaskCancellationShield`](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0504-task-cancellation-shields.md).
+This is not available across Gangline's full supported toolchain range, and is
+an application policy rather than an implicit backend behavior.
 
 ### Typed Failure Channels
 

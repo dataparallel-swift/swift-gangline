@@ -43,21 +43,39 @@ struct SequentialTests {
         #expect(seen.withLock { $0 } == [0, 1, 2, 10, 11, 12])
     }
 
-    @Test func ignoresTaskCancellation() async throws {
-        let (wasCancelled, visits) = try await Task.detached { () async throws -> (Bool, Int) in
+    @Test func completesCancelledTaskWithoutShieldingBodies() async {
+        let (wasCancelled, visits, cancelledVisits) = await Task.detached {
             withUnsafeCurrentTask { task in
                 task?.cancel()
             }
 
             let visits = Mutex(0)
+            let cancelledVisits = Mutex(0)
             Seq<Never>.parallelFor(Shape(4)) { _ in
                 visits.withLock { $0 += 1 }
+                if Task.isCancelled {
+                    cancelledVisits.withLock { $0 += 1 }
+                }
             }
-            return (Task.isCancelled, visits.withLock { $0 })
+            return (Task.isCancelled, visits.withLock { $0 }, cancelledVisits.withLock { $0 })
         }.value
 
         #expect(wasCancelled)
         #expect(visits == 4)
+        #expect(cancelledVisits == 4)
+    }
+
+    @Test func reportsCancellationThrownByBody() async {
+        await #expect(throws: CancellationError.self) {
+            try await Task.detached { () throws in
+                withUnsafeCurrentTask { $0?.cancel() }
+                try Seq<CancellationError>.parallelFor(Shape(4)) { _ throws(CancellationError) in
+                    if Task.isCancelled {
+                        throw CancellationError()
+                    }
+                }
+            }.value
+        }
     }
 
     @Test func stopsAtFirstBodyFailure() {

@@ -46,6 +46,11 @@
 /// let ignore = Push(shape: Shape(3)) { (_: Index<1>, _: Int) in }
 /// // ignore is Push<1, Never, Int>
 /// ```
+///
+/// `Sendable` describes the sink's captured consumer, not its `Element` type
+/// or exclusive ownership of stored values. Borrowed storage still requires
+/// caller-managed lifetime; mutable state reachable through elements requires
+/// compatible access across all evaluations.
 public struct Push<let Rank: Int, Failure: Error, Element>: Sendable {
     /// The index domain accepted by this sink.
     public let shape: Shape<Rank>
@@ -101,6 +106,8 @@ public struct Push<let Rank: Int, Failure: Error, Element>: Sendable {
     /// other path while this sink is being drained. Assignment is not
     /// initialization, even when `Element` is a primitive type; use
     /// `init(shape:initializing:)` for uninitialized storage.
+    /// Distinct slots can reference the same mutable object; the caller must
+    /// also prevent conflicting accesses through aliases to such objects.
     ///
     /// If draining through this sink throws, some elements may already have been
     /// assigned and others may be unchanged. Because the buffer was already
@@ -123,6 +130,8 @@ public struct Push<let Rank: Int, Failure: Error, Element>: Sendable {
     /// failure. Nontrivial elements require external initialization tracking for
     /// correct destruction; `BitwiseCopyable` storage can be discarded without
     /// element destruction.
+    /// Initializing distinct slots does not establish exclusive ownership of
+    /// any mutable objects referenced by their elements.
     @inlinable
     public init(shape: Shape<Rank>, initializing buffer: UnsafeMutableBufferPointer<Element>) {
         self.init(shape, initializing: buffer)
@@ -269,6 +278,8 @@ public extension Push where Rank == 1, Failure == Never {
     /// Creates a one-dimensional non-throwing sink that assigns into an initialized raw buffer.
     ///
     /// This overload lets the common non-throwing case infer `Failure == Never`.
+    /// The storage and concurrent-access requirements are the same as
+    /// `init(shape:into:)`.
     @inlinable
     init(into buffer: UnsafeMutableBufferPointer<Element>) {
         self.init(_into: buffer)

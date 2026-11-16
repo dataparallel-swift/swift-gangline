@@ -12,6 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+/// Borrowed buffer descriptors only: this assertion neither retains the storage
+/// nor makes its elements or referenced objects safe to share. Escaping endpoints
+/// rely on the caller's lifetime and aliasing obligations. Raw terminals also
+/// rely on at-most-once indexed writes and the backend's full completion barrier
+/// before storage is reused or released. Disjoint slots need not have disjoint
+/// mutable pointees.
 @usableFromInline
 struct UncheckedSendable<T>: @unchecked Sendable {
     @usableFromInline

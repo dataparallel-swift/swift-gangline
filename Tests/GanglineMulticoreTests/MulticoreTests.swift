@@ -85,24 +85,45 @@ struct MulticoreTests {
         }
     }
 
-    @Test func ignoresTaskCancellation() async throws {
-        let (wasCancelled, visits) = try await Task.detached { () async throws -> (Bool, Int) in
+    @Test func completesCancelledTaskWithoutShieldingBodies() async {
+        let (wasCancelled, visits, cancelledVisits) = await Task.detached {
             withUnsafeCurrentTask { task in
                 task?.cancel()
             }
 
             let visits = Atomic(0)
+            let cancelledVisits = Atomic(0)
             await Par<Never>.parallelFor(
                 Shape(64),
                 with: MulticoreContext(maximumTaskCount: 4)
             ) { _ in
                 visits.wrappingAdd(1, ordering: .relaxed)
+                if Task.isCancelled {
+                    cancelledVisits.wrappingAdd(1, ordering: .relaxed)
+                }
             }
-            return (Task.isCancelled, visits.load(ordering: .relaxed))
+            return (Task.isCancelled, visits.load(ordering: .relaxed), cancelledVisits.load(ordering: .relaxed))
         }.value
 
         #expect(wasCancelled)
         #expect(visits == 64)
+        #expect(cancelledVisits == 64)
+    }
+
+    @Test func reportsCancellationThrownByBody() async {
+        await #expect(throws: CancellationError.self) {
+            try await Task.detached { () async throws in
+                withUnsafeCurrentTask { $0?.cancel() }
+                try await Par<CancellationError>.parallelFor(
+                    Shape(64),
+                    with: MulticoreContext(maximumTaskCount: 4)
+                ) { _ throws(CancellationError) in
+                    if Task.isCancelled {
+                        throw CancellationError()
+                    }
+                }
+            }.value
+        }
     }
 
     @Test func classifiesTypedBodyFailures() async {

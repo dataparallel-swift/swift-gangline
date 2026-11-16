@@ -17,29 +17,15 @@ import GanglineCore
 public extension Array {
     /// Materializes a `Pull` into a row-major `Array` using the given backend.
     ///
-    /// This is the ergonomic materialization path. It owns temporary storage
-    /// across the `await`, so callers do not have to manage raw buffer lifetimes.
-    /// The lower-level buffer terminals remain the escape hatch for callers that
-    /// need direct control over storage.
-    ///
-    /// Elements are initialized into scratch storage before a parallel per-slot
-    /// flag is set. On failure, those flags identify exactly which elements must
-    /// be destroyed. On success, the elements are moved into the Array's storage.
-    /// When `Element` is `BitwiseCopyable`, a constrained overload omits the flag
-    /// buffer because partially initialized scratch storage needs no destruction.
-    /// Asynchronous execution requires temporary element storage and one full move
-    /// into the Array. The synchronous overload writes directly into final storage.
+    /// Owns storage across suspension and destroys exactly the initialized
+    /// elements on failure. Producer errors are body failures; the backend's
+    /// error policy determines the thrown type. All started work joins before
+    /// this initializer returns or throws.
     /// An empty source returns an empty Array without launching the backend.
     /// Omit `context` to use ``AsynchronousBackend/defaultContext`` or pass an explicit
     /// context to select runtime backend state.
-    ///
-    /// ```swift
-    /// let pull = Pull(shape: Shape(2, 3)) { ix in
-    ///     ix[0] * 10 + ix[1]
-    /// }
-    /// let values = Array(pull, using: .sequential())
-    /// // values == [0, 1, 2, 10, 11, 12]
-    /// ```
+    /// See <doc:TerminalStorage> for allocation costs and choosing owned or
+    /// borrowed materialization, and <doc:GettingStarted> for a compiled example.
     @inlinable
     init<let Rank: Int, Failure: Error, B: Backend>(
         _ pull: Pull<Rank, Failure, Element>,

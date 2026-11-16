@@ -13,15 +13,15 @@ index domain to a `Backend`, which drives the fused pipeline.
 ![A backend drives indexes through a fused Pull pipeline and into a Push sink.](gangline-pipeline.svg)
 
 Use `Gangline` as the normal API entry point. It re-exports `GanglineCore` and
-adds source construction, pointwise composition, index routing, and owned
-`Array` materialization. Import a backend module separately when executing a
-pipeline.
+adds source construction, pointwise composition, index routing, reductions, and
+owned `Array` materialization. Import a backend module separately when executing
+a pipeline.
 
 @Snippet(path: "GettingStarted", slice: "example")
 
-> Important: Gangline is under active development. The lazy combinator model is
-> in place, while collective operations and compiler-lowered accelerator
-> backends are still being developed.
+> Important: Gangline is under active development. Lazy combinators, ordered axis
+> folds, and whole-source tree and chunk reductions are in place. Further
+> collectives and compiler-lowered accelerator backends remain future work.
 
 ## Topics
 

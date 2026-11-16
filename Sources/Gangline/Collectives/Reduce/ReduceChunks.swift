@@ -106,7 +106,8 @@ public extension Pull where Element: Sendable {
 
     /// Synchronous execution using the selected backend.
     ///
-    /// Shares the grouping, scratch and failure contract of `reduceChunks`.
+    /// Shares the grouping, scratch and failure contract of
+    /// ``reduceChunks(_:_:into:scratch:chunkCount:using:with:)-8mpj9``.
     @inlinable
     func reduceChunks<B: SynchronousBackend>(
         _ initialResult: Element,

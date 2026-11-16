@@ -268,10 +268,7 @@ therefore retain direct implementations pending that broader comparison.
 
 The exploratory models are not maintained package code. Production typed-effect
 tests, compiled snippets, external consumer fixtures and the codegen gate cover
-the selected design. Initial migration validation passed 211 release tests with
-warnings-as-errors on Linux Noble aarch64 Swift 6.2.4, 6.3.3 and 6.4, as well as
-ASan and TSan (with serial test scheduling but concurrent backend child work).
-See the validation guide for the maintained checks.
+the selected design. See the validation guide for the maintained checks and their toolchain coverage.
 
 Initial GPU exploration assumes unified memory with runtime allocation
 interposition. That does not settle device-only allocations, transfers or

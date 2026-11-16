@@ -8,9 +8,9 @@ combine into a single force that moves the load. Here, independent indexed
 computations combine into one pipeline and are driven by a selected backend.
 
 > [!IMPORTANT]
-> Gangline is under active development. The core model and index-local
-> combinators are in place; collective operations and compiler-lowered
-> accelerator backends are still being developed.
+> Gangline is under active development. The core model, index-local combinators,
+> ordered axis folds, and whole-source tree and chunk reductions are in place.
+> Further collectives and compiler-lowered accelerator backends remain future work.
 
 ## Products
 

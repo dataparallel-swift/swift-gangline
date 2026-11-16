@@ -75,7 +75,8 @@ public protocol AsynchronousBackend: Sendable {
     /// Executes a closure in data-parallel over every index in `shape`.
     ///
     /// The name is the Swift spelling of the `parallel_for` term of art used by
-    /// data-parallel systems such as C and TBB. It communicates an unordered
+    /// data-parallel systems such as oneTBB and SYCL, and parallels OpenMP's
+    /// parallel loop construct. It communicates an unordered
     /// data-parallel loop and a backend scheduling or kernel boundary. It does
     /// not require a backend to use physical parallelism: a conforming reference
     /// backend may serialize the calls while preserving these semantics.

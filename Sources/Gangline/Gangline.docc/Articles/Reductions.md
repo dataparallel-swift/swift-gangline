@@ -148,8 +148,10 @@ type. Reindex the sink to route the result directly to its destination.
 Neither requires an additional result buffer or terminal pass.
 
 This example writes an integer sum as a Double mean into slot zero, then reuses
-the same scratch and writes a sum through a reversed destination into the last
-slot. All borrowed allocations remain valid across the awaited terminals.
+the same scratch and writes a tree sum through a reversed destination into the
+last slot. A chunk reduction writes the middle slot. These synchronous terminals
+finish before the next statement, so the borrowed allocations remain valid
+through all three writes.
 
 @Snippet(path: "ReductionFusion", slice: "example")
 

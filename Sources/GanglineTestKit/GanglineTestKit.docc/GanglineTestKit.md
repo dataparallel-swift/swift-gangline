@@ -13,7 +13,7 @@ to succeed unless the test body throws.
 
 Use the cases as arguments to a parameterized Swift Testing test so each
 requirement has its own test identity. This compiled example validates `Seq`;
-pass a custom backend type and context to validate another implementation.
+pass a custom backend token value and context to validate another implementation.
 
 @Snippet(path: "BackendConformance", slice: "example")
 

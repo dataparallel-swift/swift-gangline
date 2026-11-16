@@ -137,8 +137,8 @@ Gangline does not prescribe an allocator or concrete buffer owner. The separate
 [GanglineMultiArray adapter](https://github.com/dataparallel-swift/swift-gangline-multiarray)
 provides endpoints backed by retained `MultiArrayBuffer` SoA storage from
 MultiArray 3.0.0. Its storage contract is independent of Gangline's collective
-algorithms. <doc:Reductions> describes the supported tree reduction and its
-algorithm-specific scratch query; the paired view does not promise a generic
+algorithms. <doc:Reductions> describes tree and chunk reductions and their
+algorithm-specific scratch queries; the paired view does not promise a generic
 scratch layout.
 
 ## See Also

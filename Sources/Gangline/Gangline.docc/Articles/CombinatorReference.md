@@ -113,6 +113,7 @@ fan-out.
 ### Pointwise Sources
 
 - ``Pull/map(_:)``
+- ``Pull/indexed()``
 - ``zip(_:_:)``
 - ``zip(_:_:_:)``
 
@@ -123,13 +124,52 @@ fan-out.
 - ``Push/contramap(with:_:_:)``
 - ``contrazip(_:_:)``
 - ``contrazip(_:_:_:)``
+- ``Push/alongside(_:)``
+- ``&&&(_:_:)``
+
+### Failure Adapters
+
+- ``Pull/mapError(_:)``
+- ``Push/mapError(_:)``
+- ``Pull/setFailureType(to:)``
+- ``Push/setFailureType(to:)``
+
+### Domain Views
+
+- ``Pull/slice(from:shape:)``
+- ``Pull/slice(_:)``
+- ``Push/shifted(by:shape:)``
+- ``Push/shifted(by:count:)``
+- ``Pull/reshape(to:)``
+- ``Push/reshape(to:)``
+- ``Pull/flatten()``
+- ``Push/flatten()``
+- ``Pull/transposed(axes:)``
+- ``Push/transposed(axes:)``
+- ``Pull/transposed()``
+- ``Push/transposed()``
+- ``transpose(_:axes:)``
+- ``transpose(_:)``
+- ``Pull/reversed(along:)``
+- ``Push/reversed(along:)``
+- ``Pull/reversed()``
+- ``Push/reversed()``
+- ``Pull/broadcast(to:)``
+
+### Join And Split Domains
+
+- ``concat(_:_:along:)``
+- ``concat(_:_:)``
+- ``Pull/split(along:at:)``
+- ``Push/split(along:at:)``
+- ``Pull/split(at:)``
+- ``Push/split(at:)``
 
 ### Index Routing
 
 - ``gather(_:shape:index:)``
 - ``scatter(into:shape:index:)``
 - ``scatter(into:shape:)``
-- ``Pull/broadcast(to:)``
 
 ## See Also
 

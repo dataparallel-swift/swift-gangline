@@ -58,7 +58,49 @@ expect_status 0 bash scripts/check-linux.sh --log-dir "${scratch}/native logs" b
 expect_trace '<build><--package-path>'
 expect_trace '<--configuration><release>'
 
+# Exercise leaf defaults and overrides independently of aggregate dispatch.
+(
+  unset SWIFT_BUILD_CONFIGURATION SWIFT_SCRATCH_PATH GANGLINE_TEST_SCRATCH_PATH
+  unset GANGLINE_ASAN_SCRATCH_PATH GANGLINE_TSAN_SCRATCH_PATH
+  unset GANGLINE_CONSUMER_SCRATCH_PATH
+  unset GANGLINE_BACKEND_CONFORMANCE_ITERATIONS
+  for script in build-linux test-linux test-asan-linux test-tsan-linux run-benchmarks-linux; do
+    expect_status 0 bash "scripts/${script}.sh" --help
+  done
+  expect_trace "<--scratch-path><${ROOT_DIR}/.build/linux/release><--help>"
+  expect_trace "<--sanitize><address><--disable-xctest><--scratch-path><${ROOT_DIR}/.build/linux/asan-debug><--help>"
+  expect_trace "<--sanitize><thread><--scratch-path><${ROOT_DIR}/.build/linux/tsan-debug><--help>"
+  expect_trace "<--scratch-path><${ROOT_DIR}/.build/linux/benchmarks-release><GanglineBenchmarks><--help>"
+  expect_trace 'stress-iterations<1000>'
+  export GANGLINE_BACKEND_CONFORMANCE_ITERATIONS=7
+  expect_status 0 bash scripts/test-tsan-linux.sh
+  expect_trace 'stress-iterations<7>'
+  export GANGLINE_CONSUMER_SCRATCH_PATH="${scratch}/legacy consumers"
+  expect_status 0 bash scripts/test-consumers.sh
+  expect_trace "<--scratch-path><${GANGLINE_CONSUMER_SCRATCH_PATH}>"
+  export SWIFT_SCRATCH_PATH="${scratch}/selected scratch" SWIFT_BUILD_CONFIGURATION=release
+  for script in build-linux test-linux test-asan-linux test-tsan-linux; do
+    expect_status 0 bash "scripts/${script}.sh" --filter 'a b; c'
+  done
+  expect_trace "<--configuration><release><--sanitize><thread><--scratch-path><${SWIFT_SCRATCH_PATH}><--filter><a b; c>"
+  before="$(wc -l < "${MOCK_TRACE}")"
+  expect_status 0 bash scripts/test-consumers.sh
+  tail -n +"$((before + 1))" "${MOCK_TRACE}" > "${scratch}/consumer.trace"
+  [[ "$(grep -Fc "<--scratch-path><${SWIFT_SCRATCH_PATH}>" "${scratch}/consumer.trace")" -eq 6 ]]
+  if grep -Fq -- "${GANGLINE_CONSUMER_SCRATCH_PATH}" "${scratch}/consumer.trace"; then exit 1; fi
+  export MOCK_SWIFT_STATUS=19
+  for script in build-linux test-linux test-asan-linux test-tsan-linux run-benchmarks-linux test-consumers; do
+    expect_status 19 bash "scripts/${script}.sh"
+  done
+)
+expect_status 0 bash scripts/check-linux.sh --log-dir "${scratch}/native logs" consumers
+expect_trace '/consumers-debug>'
+
 export MOCK_OS=Darwin
+for script in build-linux test-linux test-asan-linux test-tsan-linux run-benchmarks-linux; do
+  expect_status 0 bash "scripts/${script}.sh" --filter 'a b; c'
+  expect_trace "<scripts/${script}.sh><--filter><a b; c>"
+done
 expect_status 0 bash scripts/run-linux.sh --swift 6.2.4 --configuration release --scratch-path 'a path' -- swift test --filter 'a b; c'
 expect_trace '<docker.io/library/swift:6.2.4-noble><swift><test><--filter><a b; c>'
 expect_trace '<SWIFT_SCRATCH_PATH=a path>'

@@ -3,6 +3,8 @@
 Noble Linux is authoritative for development and CI. Native macOS validation
 is supported too. Documentation can be strictly checked with Linux DocC;
 the local HTML preview continues to use Xcode's DocC on macOS.
+For script responsibilities and retained boundaries, see
+[Validation Script Layers](VALIDATION-LAYERS.md).
 
 ## Linux entry points
 
@@ -119,8 +121,11 @@ different directories for configuration, benchmarks and each sanitizer. macOS
 host scripts retain their separate host scratch defaults. A container uses
 `/workspace/.build/linux/`, so its artifacts persist between invocations.
 
-`SWIFT_SCRATCH_PATH` overrides the Linux wrapper's scratch path and the macOS
-benchmark scratch path. Existing `GANGLINE_TEST_SCRATCH_PATH`,
+`SWIFT_SCRATCH_PATH` overrides the Linux wrapper's scratch path, the native
+consumer/codegen checks and the macOS benchmark scratch path. For example,
+`scripts/run-linux.sh --scratch-path .build/my-consumers scripts/test-consumers.sh`
+selects consumer scratch without a check-specific environment variable.
+Existing `GANGLINE_TEST_SCRATCH_PATH`,
 `GANGLINE_TSAN_SCRATCH_PATH` and `GANGLINE_ASAN_SCRATCH_PATH` remain fallbacks.
 Use separate directories for different toolchains and sanitizer configurations.
 On macOS, overrides are paths **inside the container**; use `/workspace/...` to

@@ -84,8 +84,8 @@ for check in "${checks[@]}"; do
       if [[ ${#test_args[@]} -gt 0 ]]; then command+=("${test_args[@]}"); fi
       ;;
     build) command=(bash scripts/build-linux.sh -Xswiftc -warnings-as-errors) ;;
-    codegen) command=(env "GANGLINE_CODEGEN_SCRATCH_PATH=${check_scratch}" bash scripts/check-codegen.sh) ;;
-    consumers) command=(env "GANGLINE_CONSUMER_SCRATCH_PATH=${check_scratch}" bash scripts/test-consumers.sh) ;;
+    codegen) command=(bash scripts/check-codegen.sh) ;;
+    consumers) command=(bash scripts/test-consumers.sh) ;;
     benchmarks) command=(bash scripts/run-benchmarks-linux.sh --smoke) ;;
     asan) command=(bash scripts/test-asan-linux.sh) ;;
     tsan) command=(bash scripts/test-tsan-linux.sh --no-parallel) ;;

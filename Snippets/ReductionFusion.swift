@@ -20,7 +20,7 @@ import Testing
 
 func reductionFusion() -> [Double] {
     let source = Pull(from: [2, 4, 6, 8])
-    let scratchCount = treeReductionScratchCount(source.shape.size)
+    let scratchCount = ReduceAllStrategy.tree.scratchCount(for: source.shape.size)
     let workspace = UnsafeMutableBufferPointer<Int>.allocate(capacity: scratchCount)
     let result = UnsafeMutableBufferPointer<Double>.allocate(capacity: 3)
     workspace.initialize(repeating: 0)
@@ -41,18 +41,18 @@ func reductionFusion() -> [Double] {
     let meanSink = firstSlot.contramap { (sum: Int) in
         Double(sum) / Double(source.shape.size)
     }
-    source.reduceTree(0, +, into: meanSink, scratch: scratch, using: .sequential())
+    source.reduceAll(0, +, into: meanSink, scratch: scratch, strategy: .tree, using: .sequential())
 
     let lastSlot = scatter(into: destination.reversed(), shape: Shape()) { _ in Index(0) }
-    source.reduceTree(
+    source.reduceAll(
         0, +,
         into: lastSlot.contramap { (sum: Int) in Double(sum) },
-        scratch: scratch, using: .sequential()
+        scratch: scratch, strategy: .tree, using: .sequential()
     )
     let middleSlot = scatter(into: destination, shape: Shape()) { _ in Index(1) }
-    source.reduceChunks(
+    source.reduceAll(
         0, +, into: middleSlot.contramap { (sum: Int) in Double(sum) },
-        scratch: scratch, chunkCount: 2, using: .sequential()
+        scratch: scratch, strategy: .chunked(chunkCount: 2), using: .sequential()
     )
     return Array(result)
 }

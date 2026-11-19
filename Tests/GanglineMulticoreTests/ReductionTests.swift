@@ -80,14 +80,14 @@ struct MulticoreReductionTests {
             }
             let scratch = PairColumns(
                 repeating: Pair(x: -1, y: -1),
-                count: chunkReductionScratchCount(shape.size, chunkCount: chunks)
+                count: ReduceAllStrategy.chunked(chunkCount: chunks).scratchCount(for: shape.size)
             )
             let output = PairColumns(repeating: Pair(x: -1, y: -1), count: 1)
-            await source.reduceChunks(
+            await source.reduceAll(
                 Pair(x: 10, y: 20),
                 { lhs, rhs in Pair(x: lhs.x + rhs.x, y: lhs.y + rhs.y) },
                 into: output.view(shape: Shape()).sink,
-                scratch: scratch.view(shape: Shape(scratch.x.count)), chunkCount: chunks,
+                scratch: scratch.view(shape: Shape(scratch.x.count)), strategy: .chunked(chunkCount: chunks),
                 using: .parallel(), with: MulticoreContext(maximumTaskCount: 4)
             )
             return output.view(shape: Shape()).source.produce(at: Index([]))
@@ -99,15 +99,15 @@ struct MulticoreReductionTests {
         let count = 1025
         let source = Pull(shape: Shape(count)) { $0[0] + 1 }
 
-        let scratch = PairColumns(repeating: Pair(x: 0, y: 0), count: treeReductionScratchCount(count))
+        let scratch = PairColumns(repeating: Pair(x: 0, y: 0), count: ReduceAllStrategy.tree.scratchCount(for: count))
         let output = PairColumns(repeating: Pair(x: 0, y: 0), count: 1)
         let pairedSource = source.map { Pair(x: $0, y: $0) }
-        await pairedSource.reduceTree(
+        await pairedSource.reduceAll(
             Pair(x: 0, y: 0),
             { lhs, rhs in Pair(x: lhs.x + rhs.x, y: lhs.y + rhs.y) },
             into: output.view(shape: Shape()).sink,
             scratch: scratch.view(shape: Shape(scratch.x.count)),
-            using: .parallel(),
+            strategy: .tree, using: .parallel(),
             with: MulticoreContext(maximumTaskCount: 8)
         )
 
@@ -121,16 +121,16 @@ struct MulticoreReductionTests {
         }
         let scratch = PairColumns(
             repeating: Pair(x: 0, y: 0),
-            count: treeReductionScratchCount(count)
+            count: ReduceAllStrategy.tree.scratchCount(for: count)
         )
         let output = PairColumns(repeating: Pair(x: -1, y: -1), count: 1)
 
-        await source.reduceTree(
+        await source.reduceAll(
             Pair(x: 0, y: 0),
             { lhs, rhs in Pair(x: lhs.x + rhs.x, y: lhs.y + rhs.y) },
             into: output.view(shape: Shape()).sink,
             scratch: scratch.view(shape: Shape(scratch.x.count)),
-            using: .parallel(),
+            strategy: .tree, using: .parallel(),
             with: MulticoreContext(maximumTaskCount: 8)
         )
 

@@ -1,5 +1,10 @@
 # Reduction Orchestration and Allocation Investigation
 
+The historical names `reduceTree` and `reduceChunks` below now correspond to
+`reduceAll(..., strategy: .tree, ...)` and
+`reduceAll(..., strategy: .chunked(chunkCount: k), ...)`. The algorithm bodies
+and grouping are unchanged; the strategy also supplies `scratchCount(for:)`.
+
 > Subsequent client-adapter specialization removes the earlier full-program
 > chunk gap. Measurements below precede that change; see the follow-up at the
 > end before interpreting them as current limits of the upstream implementation.

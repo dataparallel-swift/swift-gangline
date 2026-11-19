@@ -38,3 +38,4 @@ a pipeline.
 - <doc:TerminalStorage>
 - <doc:Reductions>
 - ``MutableStorageView``
+- ``ReduceAllStrategy``

@@ -36,7 +36,7 @@ view.sink.consume(99, at: Index([1, 2]))
 precondition(view.shape == shape)
 precondition(view.source.produce(at: Index([1, 2])) == 99)
 
-let scratchCount = treeReductionScratchCount(source.shape.size)
+let scratchCount = ReduceAllStrategy.tree.scratchCount(for: source.shape.size)
 let workspace = UnsafeMutableBufferPointer<Int>.allocate(capacity: scratchCount)
 workspace.initialize(repeating: 0)
 defer {
@@ -50,7 +50,7 @@ let scratch = MutableStorageView(
 )
 /// Route the scalar commit into existing storage without aliasing the source.
 let output = scatter(into: view.sink, shape: Shape()) { _ in Index(0, 0) }
-source.reduceTree(0, +, into: output, scratch: scratch, using: .sequential())
+source.reduceAll(0, +, into: output, scratch: scratch, strategy: .tree, using: .sequential())
 precondition(storage[0] == 252)
-source.reduceTree(10, +, into: output, scratch: scratch, using: .sequential())
+source.reduceAll(10, +, into: output, scratch: scratch, strategy: .tree, using: .sequential())
 precondition(storage[0] == 262)

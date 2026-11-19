@@ -144,8 +144,10 @@ Ordered-fold usage and failures belong to the
 Multi-pass reduction terminals accept caller-supplied initialized scratch and output endpoints.
 There is no allocation-owning reduction overload and no generic scratch-count
 query. Different algorithms may require different sizes, layouts, or kinds of
-workspace. Pull.reduceTree and treeReductionScratchCount expose the initial
-fixed-tree algorithm; their usage contract is in
+workspace. Pull.reduceAll selects an explicit ReduceAllStrategy, whose
+scratchCount(for:) query describes that strategy's workspace. The inlinable
+dispatcher forwards to separate internal tree and chunked implementations;
+statically known strategies can eliminate the selection branch. The usage contract is in
 [Reductions](../Sources/Gangline/Gangline.docc/Articles/Reductions.md).
 
 For a level of n elements, the next level contains ceil(n / 2) elements and
@@ -162,7 +164,7 @@ captured region offsets. Only the first level evaluates the original source;
 later levels read materialized scratch. Avoiding per-level Pull reconstruction
 does not change grouping, region layout or backend launch boundaries.
 
-Pull.reduceChunks and chunkReductionScratchCount instead reserve one initialized
+The chunked strategy instead reserves one initialized
 slot per nonempty contiguous chunk, except empty/singleton sources need none.
 Each backend body owns a sequential chunk fold and replaces only its own slot.
 The completion barrier publishes those partials before one ordered scalar fold

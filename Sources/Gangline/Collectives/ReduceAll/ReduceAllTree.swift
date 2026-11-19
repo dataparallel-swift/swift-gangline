@@ -20,7 +20,7 @@ import GanglineCore
 /// region for every intermediate level, including odd elements carried forward.
 /// Negative counts or a result that cannot fit in Int trap.
 @inlinable
-public func treeReductionScratchCount(_ elementCount: Int) -> Int {
+func _treeReductionScratchCount(_ elementCount: Int) -> Int {
     precondition(elementCount >= 0, "tree reduction element count must be non-negative")
     var levelCount = elementCount
     var scratchCount = 0
@@ -33,35 +33,9 @@ public func treeReductionScratchCount(_ elementCount: Int) -> Int {
     return scratchCount
 }
 
-public extension Pull where Element: Sendable {
-    /// Reduces row-major elements with a fixed adjacent-pair tree into a scalar sink.
-    ///
-    /// Each level combines adjacent operands from left to right and carries an
-    /// odd final operand forward. The initial result is combined once, on the
-    /// left of the final tree value; empty input writes it without combining.
-    /// Unlike a sequential left fold, this changes parenthesization. Associativity
-    /// is needed for regrouping to preserve a mathematical result, but commutativity
-    /// is not. Evaluation may be concurrent and is not globally ordered.
-    ///
-    /// Scratch must be initialized, have at least
-    /// ``treeReductionScratchCount(_:)`` elements, and address disjoint slots.
-    /// Scratch, source storage and output storage must not overlap. All storage
-    /// must remain valid through completion; this operation does not allocate
-    /// element storage or extend borrowed storage lifetimes.
-    ///
-    /// On success, each source index is produced once and the scalar sink is
-    /// consumed once. Scratch remains initialized after success or failure, but
-    /// its contents are unspecified. Intermediate passes join before the next
-    /// begins; all launched work joins before this call returns or throws.
-    /// The output is reached only after intermediate passes succeed. A failing
-    /// output sink may already have performed side effects; no rollback occurs.
-    ///
-    /// Producer, combining and output errors are body failures; launch errors
-    /// are backend failures. The selected backend policy determines the thrown type.
-    /// Cancellation follows the backend contract without an additional check
-    /// between passes. See <doc:Reductions> for grouping and sink-fusion examples.
+extension Pull where Element: Sendable {
     @inlinable
-    func reduceTree<B: Backend>(
+    func _reduceAllTree<B: Backend>(
         _ initialResult: Element,
         _ combining: @Sendable @escaping (Element, Element) throws(Failure) -> Element,
         into output: Push<0, Failure, Element>,
@@ -69,7 +43,7 @@ public extension Pull where Element: Sendable {
         using _: B,
         with context: B.Context = B.defaultContext
     ) async throws(B.Failure) where B.BodyFailure == Failure {
-        let requiredScratchCount = treeReductionScratchCount(shape.size)
+        let requiredScratchCount = _treeReductionScratchCount(shape.size)
         precondition(
             scratch.shape.size >= requiredScratchCount,
             "tree reduction requires at least \(requiredScratchCount) scratch elements; " +
@@ -121,11 +95,8 @@ public extension Pull where Element: Sendable {
         }
     }
 
-    /// Synchronous execution using the selected backend.
-    ///
-    /// Shares the scratch and failure contract of ``reduceTree(_:_:into:scratch:using:with:)-69erz``.
     @inlinable
-    func reduceTree<B: SynchronousBackend>(
+    func _reduceAllTree<B: SynchronousBackend>(
         _ initialResult: Element,
         _ combining: @Sendable @escaping (Element, Element) throws(Failure) -> Element,
         into output: Push<0, Failure, Element>,
@@ -133,7 +104,7 @@ public extension Pull where Element: Sendable {
         using _: B,
         with context: B.Context = B.defaultContext
     ) throws(B.Failure) where B.BodyFailure == Failure {
-        let requiredScratchCount = treeReductionScratchCount(shape.size)
+        let requiredScratchCount = _treeReductionScratchCount(shape.size)
         precondition(
             scratch.shape.size >= requiredScratchCount,
             "tree reduction requires at least \(requiredScratchCount) scratch elements; " +
@@ -186,7 +157,7 @@ public extension Pull where Element: Sendable {
     }
 
     @inlinable
-    internal func _produceLinear(at offset: Int) throws(Failure) -> Element {
+    func _produceLinear(at offset: Int) throws(Failure) -> Element {
         // Collective loops supply an in-domain offset; avoid rank-one remainder work.
         if Rank == 1 {
             var index = Index<Rank>(repeating: 0)

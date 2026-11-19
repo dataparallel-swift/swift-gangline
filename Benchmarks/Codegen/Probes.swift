@@ -117,9 +117,9 @@ public func visibleSynchronousChunkReduction(
     chunks: Int
 ) {
     let storage = MutableStorageView(source: Pull(from: UnsafeBufferPointer(workspace)), sink: Push(into: workspace))
-    Pull(from: input).reduceChunks(
+    Pull(from: input).reduceAll(
         0, { $0 + $1 }, into: Push<0, Never, Double>(shape: Shape(), into: output),
-        scratch: storage, chunkCount: chunks, using: .sequential()
+        scratch: storage, strategy: .chunked(chunkCount: chunks), using: .sequential()
     )
 }
 
@@ -129,9 +129,9 @@ public func visibleSynchronousTreeReduction(
     _ output: UnsafeMutableBufferPointer<Double>
 ) {
     let storage = MutableStorageView(source: Pull(from: UnsafeBufferPointer(workspace)), sink: Push(into: workspace))
-    Pull(from: input).reduceTree(
+    Pull(from: input).reduceAll(
         0, { $0 + $1 }, into: Push<0, Never, Double>(shape: Shape(), into: output),
-        scratch: storage, using: .sequential()
+        scratch: storage, strategy: .tree, using: .sequential()
     )
 }
 

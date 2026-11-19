@@ -23,6 +23,51 @@ private enum ReductionFailure: Error, Equatable, Sendable {
     case output
 }
 
+@Suite("Whole-source reduction strategy")
+struct ReduceAllStrategyTests {
+    @Test func defaultIsThirtyTwoChunks() async {
+        let values = (0 ..< 33).map(String.init)
+        let source = Pull(from: values)
+        let scratch = TestStorage(repeating: "unused", count: 32)
+        let output = TestStorage(repeating: "unset", count: 1)
+        let combine: @Sendable (String, String) -> String = { "(\($0),\($1))" }
+        // Thirty-three elements form one two-element chunk, then 31 singletons.
+        let expected = values.dropFirst(2).reduce("(s,(0,1))", combine)
+        source.reduceAll(
+            "s", combine, into: output.view(shape: Shape()).sink,
+            scratch: scratch.view(shape: Shape(32)), using: .sequential()
+        )
+        #expect(output[0] == expected)
+        output[0] = "unset"
+        await source.reduceAll(
+            "s", combine, into: output.view(shape: Shape()).sink,
+            scratch: scratch.view(shape: Shape(32)), using: ReferenceTaskGroupBackend()
+        )
+        #expect(output[0] == expected)
+    }
+
+    @Test(arguments: [ReduceAllStrategy.tree, .chunked(chunkCount: 2)])
+    func runtimeSelectionKeepsGrouping(strategy: ReduceAllStrategy) async {
+        let source = Pull(from: ["a", "b", "c", "d", "e"])
+        let required = strategy.scratchCount(for: source.shape.size)
+        let scratch = TestStorage(repeating: "unused", count: required)
+        let output = TestStorage(repeating: "unset", count: 1)
+        let expected = strategy == .tree ? "(s,(((a,b),(c,d)),e))" : "((s,((a,b),c)),(d,e))"
+        let combine: @Sendable (String, String) -> String = { "(\($0),\($1))" }
+        source.reduceAll(
+            "s", combine, into: output.view(shape: Shape()).sink,
+            scratch: scratch.view(shape: Shape(required)), strategy: strategy, using: .sequential()
+        )
+        #expect(output[0] == expected)
+        output[0] = "unset"
+        await source.reduceAll(
+            "s", combine, into: output.view(shape: Shape()).sink,
+            scratch: scratch.view(shape: Shape(required)), strategy: strategy, using: ReferenceTaskGroupBackend()
+        )
+        #expect(output[0] == expected)
+    }
+}
+
 @Suite("Chunk reduction")
 struct ChunkReductionTests {
     @Test(arguments: [0, 1, 2, 3, 17, 129], [1, 2, 3, 8, 256])
@@ -32,14 +77,14 @@ struct ChunkReductionTests {
             visits[index[1]].count.wrappingAdd(1, ordering: .relaxed)
             return index[1] + 1
         }
-        let required = chunkReductionScratchCount(count, chunkCount: chunks)
+        let required = ReduceAllStrategy.chunked(chunkCount: chunks).scratchCount(for: count)
         let scratch = TestStorage(repeating: -1, count: required + 1)
         let output = TestStorage(repeating: -1, count: 1)
         for _ in 0 ..< 2 {
-            await source.reduceChunks(
+            await source.reduceAll(
                 10, +, into: output.view(shape: Shape()).sink,
                 scratch: scratch.view(shape: Shape(scratch.count)),
-                chunkCount: chunks, using: ReferenceTaskGroupBackend()
+                strategy: .chunked(chunkCount: chunks), using: ReferenceTaskGroupBackend()
             )
             #expect(output[0] == 10 + count * (count + 1) / 2)
         }
@@ -56,15 +101,15 @@ struct ChunkReductionTests {
     ])
     func fixedGrouping(chunks: Int, expected: String) {
         let source = Pull(from: ["a", "b", "c", "d", "e"])
-        let scratch = TestStorage(repeating: "unused", count: chunkReductionScratchCount(5, chunkCount: chunks))
+        let scratch = TestStorage(repeating: "unused", count: ReduceAllStrategy.chunked(chunkCount: chunks).scratchCount(for: 5))
         let output = TestStorage(repeating: "unset", count: 1)
         let calls = Atomic(0)
-        source.reduceChunks(
+        source.reduceAll(
             "s", { lhs, rhs in
                 calls.wrappingAdd(1, ordering: .relaxed)
                 return "(\(lhs),\(rhs))"
             }, into: output.view(shape: Shape()).sink,
-            scratch: scratch.view(shape: Shape(scratch.count)), chunkCount: chunks, using: .sequential()
+            scratch: scratch.view(shape: Shape(scratch.count)), strategy: .chunked(chunkCount: chunks), using: .sequential()
         )
         #expect(output[0] == expected)
         #expect(calls.load(ordering: .relaxed) == 5)
@@ -74,16 +119,16 @@ struct ChunkReductionTests {
         let output = TestStorage(repeating: -1.0, count: 1)
         let scratch = TestStorage(repeating: 0, count: 0).view(shape: Shape(0))
         let sink = output.view(shape: Shape()).sink.contramap { Double($0 as Int) / 2 }
-        fill(shape: Shape(), repeating: 6).reduceChunks(
-            4, +, into: sink, scratch: scratch, chunkCount: 4, using: .sequential()
+        fill(shape: Shape(), repeating: 6).reduceAll(
+            4, +, into: sink, scratch: scratch, strategy: .chunked(chunkCount: 4), using: .sequential()
         )
         #expect(output[0] == 5)
         let calls = Atomic(0)
-        fill(shape: Shape(2, 0, 4), repeating: 99).reduceChunks(
+        fill(shape: Shape(2, 0, 4), repeating: 99).reduceAll(
             8, { lhs, rhs in
                 calls.wrappingAdd(1, ordering: .relaxed)
                 return lhs + rhs
-            }, into: sink, scratch: scratch, chunkCount: 4, using: .sequential()
+            }, into: sink, scratch: scratch, strategy: .chunked(chunkCount: 4), using: .sequential()
         )
         #expect(output[0] == 4)
         #expect(calls.load(ordering: .relaxed) == 0)
@@ -107,15 +152,15 @@ struct ChunkReductionTests {
             return lhs + rhs
         }
         await #expect(throws: ReductionFailure.combine(99)) {
-            try await source.reduceChunks(
+            try await source.reduceAll(
                 0, combine, into: sink, scratch: scratch.view(shape: Shape(4)),
-                chunkCount: 4, using: ReferenceTaskGroupBackend<ReductionFailure>()
+                strategy: .chunked(chunkCount: 4), using: ReferenceTaskGroupBackend<ReductionFailure>()
             )
         }
         #expect(output[0] == -1)
-        try Pull(from: Array(1 ... 17)).setFailureType(to: ReductionFailure.self).reduceChunks(
+        try Pull(from: Array(1 ... 17)).setFailureType(to: ReductionFailure.self).reduceAll(
             0, +, into: sink, scratch: scratch.view(shape: Shape(4)),
-            chunkCount: 4, using: .sequential()
+            strategy: .chunked(chunkCount: 4), using: .sequential()
         )
         #expect(output[0] == 153)
     }
@@ -125,9 +170,9 @@ struct ChunkReductionTests {
         let scratch = TestStorage(repeating: 0, count: 3)
         let output = TestStorage(repeating: -1, count: 1)
         let operation: () async throws(ReductionBackendFailure) -> Void = {
-            try await Pull(from: Array(1 ... 17)).reduceChunks(
+            try await Pull(from: Array(1 ... 17)).reduceAll(
                 10, +, into: output.view(shape: Shape()).sink,
-                scratch: scratch.view(shape: Shape(3)), chunkCount: 3,
+                scratch: scratch.view(shape: Shape(3)), strategy: .chunked(chunkCount: 3),
                 using: .failing(), with: ReductionLaunchState(failAt: launch)
             )
         }
@@ -140,14 +185,14 @@ struct ChunkReductionTests {
         let scratch = TestStorage(repeating: 0, count: 2)
         let output = TestStorage(repeating: -1, count: 1)
         #expect(throws: ReductionFailure.combine(99)) {
-            try source.reduceChunks(
+            try source.reduceAll(
                 100, { lhs, rhs throws(ReductionFailure) in
                     if lhs >= 100 {
                         throw .combine(99)
                     }
                     return lhs + rhs
                 }, into: output.view(shape: Shape()).sink.setFailureType(to: ReductionFailure.self),
-                scratch: scratch.view(shape: Shape(2)), chunkCount: 2, using: .sequential()
+                scratch: scratch.view(shape: Shape(2)), strategy: .chunked(chunkCount: 2), using: .sequential()
             )
         }
         #expect(output[0] == -1)
@@ -155,8 +200,8 @@ struct ChunkReductionTests {
             throw .output
         }
         #expect(throws: ReductionFailure.output) {
-            try source.reduceChunks(
-                0, +, into: sink, scratch: scratch.view(shape: Shape(2)), chunkCount: 2, using: .sequential()
+            try source.reduceAll(
+                0, +, into: sink, scratch: scratch.view(shape: Shape(2)), strategy: .chunked(chunkCount: 2), using: .sequential()
             )
         }
     }
@@ -170,25 +215,25 @@ struct ChunkReductionTests {
         let expected: ExecutionError<ReductionFailure, ReductionBackendFailure> = bodyFails
             ? .body(.combine(99)) : .backend(.launch(1))
         await #expect(throws: expected) {
-            try await source.reduceChunks(
+            try await source.reduceAll(
                 0, +, into: discard(shape: Shape()).setFailureType(to: ReductionFailure.self),
-                scratch: scratch.view(shape: Shape(2)), chunkCount: 2,
+                scratch: scratch.view(shape: Shape(2)), strategy: .chunked(chunkCount: 2),
                 using: .failing(), with: ReductionLaunchState(failAt: bodyFails ? .max : 1)
             )
         }
     }
 
     @Test func rejectsInvalidWorkspaceAndChunkCounts() async {
-        await #expect(processExitsWith: .failure) { _ = chunkReductionScratchCount(-1, chunkCount: 1) }
-        await #expect(processExitsWith: .failure) { _ = chunkReductionScratchCount(0, chunkCount: 0) }
+        await #expect(processExitsWith: .failure) { _ = ReduceAllStrategy.chunked(chunkCount: 1).scratchCount(for: -1) }
+        await #expect(processExitsWith: .failure) { _ = ReduceAllStrategy.chunked(chunkCount: 0).scratchCount(for: 0) }
         await #expect(processExitsWith: .failure) {
-            Pull(from: [1, 2, 3]).reduceChunks(
+            Pull(from: [1, 2, 3]).reduceAll(
                 0, +, into: discard(shape: Shape()),
                 scratch: TestStorage(repeating: 0, count: 1).view(shape: Shape(1)),
-                chunkCount: 2, using: .sequential()
+                strategy: .chunked(chunkCount: 2), using: .sequential()
             )
         }
-        #expect(chunkReductionScratchCount(Int.max, chunkCount: Int.max) == Int.max)
+        #expect(ReduceAllStrategy.chunked(chunkCount: Int.max).scratchCount(for: Int.max) == Int.max)
     }
 
     @Test func nontrivialFailureCleanupAndReuse() throws {
@@ -202,15 +247,15 @@ struct ChunkReductionTests {
             let output = TestStorage(repeating: initial, count: 1)
             let sink = output.view(shape: Shape()).sink.setFailureType(to: ReductionFailure.self)
             #expect(throws: ReductionFailure.combine(99)) {
-                try source.reduceChunks(
+                try source.reduceAll(
                     initial, { _, _ throws(ReductionFailure) in throw .combine(99) },
-                    into: sink, scratch: scratch.view(shape: Shape(4)), chunkCount: 4, using: .sequential()
+                    into: sink, scratch: scratch.view(shape: Shape(4)), strategy: .chunked(chunkCount: 4), using: .sequential()
                 )
             }
             #expect(output[0] === initial)
-            try source.reduceChunks(
+            try source.reduceAll(
                 initial, { lhs, rhs in ReductionTrackedElement(lhs.value + rhs.value, lifetime: lifetime) },
-                into: sink, scratch: scratch.view(shape: Shape(4)), chunkCount: 4, using: .sequential()
+                into: sink, scratch: scratch.view(shape: Shape(4)), strategy: .chunked(chunkCount: 4), using: .sequential()
             )
             #expect(output[0].value == 163)
         }
@@ -301,14 +346,14 @@ private func reduceWithTestStorage<let Rank: Int, Failure: Error, Element: Senda
     with context: B.Context = B.defaultContext,
     _ combine: @Sendable @escaping (Element, Element) throws(Failure) -> Element
 ) throws(B.Failure) -> Element where B.BodyFailure == Failure {
-    let scratch = TestStorage(repeating: identity, count: treeReductionScratchCount(source.shape.size))
+    let scratch = TestStorage(repeating: identity, count: ReduceAllStrategy.tree.scratchCount(for: source.shape.size))
     let output = TestStorage(repeating: identity, count: 1)
-    try source.reduceTree(
+    try source.reduceAll(
         identity,
         combine,
         into: output.view(shape: Shape()).sink.setFailureType(to: Failure.self),
         scratch: scratch.view(shape: Shape(scratch.count)),
-        using: backend,
+        strategy: .tree, using: backend,
         with: context
     )
     return output[0]
@@ -321,14 +366,14 @@ private func reduceWithTestStorage<let Rank: Int, Failure: Error, Element: Senda
     with context: B.Context = B.defaultContext,
     _ combine: @Sendable @escaping (Element, Element) throws(Failure) -> Element
 ) async throws(B.Failure) -> Element where B.BodyFailure == Failure {
-    let scratch = TestStorage(repeating: identity, count: treeReductionScratchCount(source.shape.size))
+    let scratch = TestStorage(repeating: identity, count: ReduceAllStrategy.tree.scratchCount(for: source.shape.size))
     let output = TestStorage(repeating: identity, count: 1)
-    try await source.reduceTree(
+    try await source.reduceAll(
         identity,
         combine,
         into: output.view(shape: Shape()).sink.setFailureType(to: Failure.self),
         scratch: scratch.view(shape: Shape(scratch.count)),
-        using: backend,
+        strategy: .tree, using: backend,
         with: context
     )
     return output[0]
@@ -356,11 +401,11 @@ struct ReductionTests {
             visits[index[0]].count.wrappingAdd(1, ordering: .relaxed)
             return index[0] + 1
         }
-        let scratch = TestStorage(repeating: 0, count: treeReductionScratchCount(count))
+        let scratch = TestStorage(repeating: 0, count: ReduceAllStrategy.tree.scratchCount(for: count))
         let output = TestStorage(repeating: 0, count: 1)
-        await source.reduceTree(
+        await source.reduceAll(
             10, +, into: output.view(shape: Shape()).sink,
-            scratch: scratch.view(shape: Shape(scratch.count)), using: ReferenceTaskGroupBackend()
+            scratch: scratch.view(shape: Shape(scratch.count)), strategy: .tree, using: ReferenceTaskGroupBackend()
         )
         #expect(output[0] == 10 + count * (count + 1) / 2)
         #expect(visits.allSatisfy { $0.count.load(ordering: .relaxed) == 1 })
@@ -375,7 +420,7 @@ struct ReductionTests {
             throw .combine(1)
         }
         #expect(throws: ReductionFailure.combine(1)) {
-            try source.reduceTree(0, combining, into: sink, scratch: scratch, using: .sequential())
+            try source.reduceAll(0, combining, into: sink, scratch: scratch, strategy: .tree, using: .sequential())
         }
         #expect(output[0] == -1)
     }
@@ -384,11 +429,11 @@ struct ReductionTests {
         let result = await Task.detached {
             withUnsafeCurrentTask { $0?.cancel() }
             let source = Pull(from: [1, 2, 3, 4, 5])
-            let scratch = TestStorage(repeating: 0, count: treeReductionScratchCount(5))
+            let scratch = TestStorage(repeating: 0, count: ReduceAllStrategy.tree.scratchCount(for: 5))
             let output = TestStorage(repeating: 0, count: 1)
-            source.reduceTree(
+            source.reduceAll(
                 10, +, into: output.view(shape: Shape()).sink,
-                scratch: scratch.view(shape: Shape(scratch.count)), using: .sequential()
+                scratch: scratch.view(shape: Shape(scratch.count)), strategy: .tree, using: .sequential()
             )
             return (Task.isCancelled, output[0])
         }.value
@@ -406,11 +451,11 @@ struct ReductionTests {
     func pinsTreeGroupingAndSingleInitialResult(count: Int, expected: String) {
         let values = Array(["a", "b", "c", "d", "e"].prefix(count))
         let source = Pull(from: values)
-        let scratch = TestStorage(repeating: "unused", count: treeReductionScratchCount(count))
+        let scratch = TestStorage(repeating: "unused", count: ReduceAllStrategy.tree.scratchCount(for: count))
         let output = TestStorage(repeating: "unset", count: 1)
         let calls = Atomic(0)
 
-        source.reduceTree(
+        source.reduceAll(
             "seed",
             { lhs, rhs in
                 calls.wrappingAdd(1, ordering: .relaxed)
@@ -418,7 +463,7 @@ struct ReductionTests {
             },
             into: output.view(shape: Shape()).sink,
             scratch: scratch.view(shape: Shape(scratch.count)),
-            using: .sequential()
+            strategy: .tree, using: .sequential()
         )
         #expect(output[0] == expected)
         #expect(calls.load(ordering: .relaxed) == count)
@@ -427,11 +472,11 @@ struct ReductionTests {
     @Test func scalarInputAndOversizedScratch() {
         let scratch = TestStorage(repeating: -1, count: 4)
         let output = TestStorage(repeating: 0, count: 1)
-        fill(shape: Shape(), repeating: 42).reduceTree(
+        fill(shape: Shape(), repeating: 42).reduceAll(
             10, +,
             into: output.view(shape: Shape()).sink,
             scratch: scratch.view(shape: Shape(scratch.count)),
-            using: .sequential()
+            strategy: .tree, using: .sequential()
         )
         #expect(output[0] == 52)
         #expect((0 ..< scratch.count).map { scratch[$0] } == [-1, -1, -1, -1])
@@ -439,7 +484,7 @@ struct ReductionTests {
 
     @Test func fusesTypeChangingAverageIntoFinalSink() {
         let source = Pull(from: [2, 4, 6, 8])
-        let scratch = TestStorage(repeating: 0, count: treeReductionScratchCount(4))
+        let scratch = TestStorage(repeating: 0, count: ReduceAllStrategy.tree.scratchCount(for: 4))
         let output = TestStorage(repeating: -1.0, count: 1)
         let commits = Atomic(0)
         let sink = output.view(shape: Shape()).sink.contramap { (sum: Int) in
@@ -447,9 +492,9 @@ struct ReductionTests {
             return Double(sum) / Double(source.shape.size)
         }
 
-        source.reduceTree(
+        source.reduceAll(
             0, +, into: sink,
-            scratch: scratch.view(shape: Shape(scratch.count)), using: .sequential()
+            scratch: scratch.view(shape: Shape(scratch.count)), strategy: .tree, using: .sequential()
         )
         #expect(output[0] == 5)
         #expect(commits.load(ordering: .relaxed) == 1)
@@ -457,7 +502,7 @@ struct ReductionTests {
 
     @Test func routesFinalCommitThroughReversedVectorSink() {
         let source = Pull(from: [1, 2, 3, 4, 5])
-        let required = treeReductionScratchCount(5)
+        let required = ReduceAllStrategy.tree.scratchCount(for: 5)
         let scratch = TestStorage(repeating: -1, count: required + 2)
         let output = TestStorage(repeating: -1, count: 3)
         let sink = scatter(
@@ -465,9 +510,9 @@ struct ReductionTests {
             shape: Shape()
         ) { _ in Index(0) }
 
-        source.reduceTree(
+        source.reduceAll(
             10, +, into: sink,
-            scratch: scratch.view(shape: Shape(scratch.count)), using: .sequential()
+            scratch: scratch.view(shape: Shape(scratch.count)), strategy: .tree, using: .sequential()
         )
         #expect((0 ..< 3).map { output[$0] } == [-1, -1, 25])
         #expect(scratch[required] == -1)
@@ -476,16 +521,16 @@ struct ReductionTests {
 
     @Test func rejectsInvalidScratchCounts() async {
         await #expect(processExitsWith: .failure) {
-            _ = treeReductionScratchCount(-1)
+            _ = ReduceAllStrategy.tree.scratchCount(for: -1)
         }
         await #expect(processExitsWith: .failure) {
             let scratch = TestStorage(repeating: 0, count: 2)
-            Pull(from: [1, 2, 3]).reduceTree(
+            Pull(from: [1, 2, 3]).reduceAll(
                 0, +, into: discard(shape: Shape()),
-                scratch: scratch.view(shape: Shape(2)), using: .sequential()
+                scratch: scratch.view(shape: Shape(2)), strategy: .tree, using: .sequential()
             )
         }
-        #expect(treeReductionScratchCount(Int.max) == Int.max)
+        #expect(ReduceAllStrategy.tree.scratchCount(for: Int.max) == Int.max)
     }
 
     @Test func bodyOnlyFailureUsesPipelineType() async {
@@ -496,7 +541,7 @@ struct ReductionTests {
         let output = discard(shape: Shape(), as: Int.self).setFailureType(to: ReductionFailure.self)
         let combining: @Sendable (Int, Int) throws(ReductionFailure) -> Int = { $0 + $1 }
         let operation: () async throws(ReductionFailure) -> Void = {
-            try source.reduceTree(0, combining, into: output, scratch: scratch, using: .sequential())
+            try source.reduceAll(0, combining, into: output, scratch: scratch, strategy: .tree, using: .sequential())
         }
         await #expect(throws: ReductionFailure.combine(99)) { try await operation() }
     }
@@ -504,14 +549,14 @@ struct ReductionTests {
     @Test(arguments: [1, 2, 3, 4])
     func backendOnlyFailureAtEveryPass(launch: Int) async {
         let source = Pull(from: Array(1 ... 8))
-        let scratch = TestStorage(repeating: 0, count: treeReductionScratchCount(8))
-            .view(shape: Shape(treeReductionScratchCount(8)))
+        let scratch = TestStorage(repeating: 0, count: ReduceAllStrategy.tree.scratchCount(for: 8))
+            .view(shape: Shape(ReduceAllStrategy.tree.scratchCount(for: 8)))
         let output = TestStorage(repeating: -1, count: 1)
         let sink = output.view(shape: Shape()).sink
         let context = ReductionLaunchState(failAt: launch)
         let operation: () async throws(ReductionBackendFailure) -> Void = {
-            try await source.reduceTree(0, +, into: sink, scratch: scratch,
-                                        using: .failing(), with: context)
+            try await source.reduceAll(0, +, into: sink, scratch: scratch,
+                                       strategy: .tree, using: .failing(), with: context)
         }
         await #expect(throws: ReductionBackendFailure.launch(launch)) { try await operation() }
         #expect(output[0] == -1)
@@ -530,8 +575,8 @@ struct ReductionTests {
         let expected: ExecutionError<ReductionFailure, ReductionBackendFailure> = bodyFails
             ? .body(.combine(99)) : .backend(.launch(1))
         await #expect(throws: expected) {
-            try await source.reduceTree(0, combining, into: sink, scratch: scratch,
-                                        using: .failing(), with: context)
+            try await source.reduceAll(0, combining, into: sink, scratch: scratch,
+                                       strategy: .tree, using: .failing(), with: context)
         }
     }
 
@@ -540,7 +585,7 @@ struct ReductionTests {
         arguments: zip([0, 1, 2, 3, 4, 5, 8], [0, 0, 1, 3, 3, 6, 7])
     )
     func scratchCount(input: Int, expected: Int) {
-        #expect(treeReductionScratchCount(input) == expected)
+        #expect(ReduceAllStrategy.tree.scratchCount(for: input) == expected)
     }
 
     @Test(
@@ -570,14 +615,14 @@ struct ReductionTests {
 
     @Test func writesThroughExplicitScalarSinkAndReusableScratch() throws {
         let source = Pull(from: Array(1 ... 7)).setFailureType(to: ReductionFailure.self)
-        let scratch = TestStorage(repeating: 0, count: treeReductionScratchCount(7))
+        let scratch = TestStorage(repeating: 0, count: ReduceAllStrategy.tree.scratchCount(for: 7))
         let scratchView = scratch.view(shape: Shape(scratch.count))
         let output = TestStorage(repeating: -1, count: 1)
         let outputSink = output.view(shape: Shape()).sink.setFailureType(to: ReductionFailure.self)
         let calls = Atomic(0)
 
         #expect(throws: ReductionFailure.combine(2)) {
-            try source.reduceTree(
+            try source.reduceAll(
                 0,
                 { lhs, rhs throws(ReductionFailure) in
                     let call = calls.wrappingAdd(1, ordering: .relaxed).newValue
@@ -588,17 +633,17 @@ struct ReductionTests {
                 },
                 into: outputSink,
                 scratch: scratchView,
-                using: .sequential()
+                strategy: .tree, using: .sequential()
             )
         }
         #expect(output[0] == -1)
 
-        try source.reduceTree(
+        try source.reduceAll(
             0,
             { lhs, rhs throws(ReductionFailure) in lhs + rhs },
             into: outputSink,
             scratch: scratchView,
-            using: .sequential()
+            strategy: .tree, using: .sequential()
         )
         #expect(output[0] == 28)
     }
@@ -608,15 +653,15 @@ struct ReductionTests {
             throw .output
         }
         let source = Pull(from: [1, 2, 3]).setFailureType(to: ReductionFailure.self)
-        let scratch = TestStorage(repeating: 0, count: treeReductionScratchCount(3))
+        let scratch = TestStorage(repeating: 0, count: ReduceAllStrategy.tree.scratchCount(for: 3))
 
         #expect(throws: ReductionFailure.output) {
-            try source.reduceTree(
+            try source.reduceAll(
                 0,
                 { lhs, rhs throws(ReductionFailure) in lhs + rhs },
                 into: output,
                 scratch: scratch.view(shape: Shape(scratch.count)),
-                using: .sequential()
+                strategy: .tree, using: .sequential()
             )
         }
     }
@@ -652,7 +697,7 @@ struct ReductionTests {
         let identity = ReductionTrackedElement(0, lifetime: lifetime)
         do {
             let count = 7
-            let scratch = TestStorage(repeating: identity, count: treeReductionScratchCount(count))
+            let scratch = TestStorage(repeating: identity, count: ReduceAllStrategy.tree.scratchCount(for: count))
             let view = scratch.view(shape: Shape(scratch.count))
             let output = TestStorage(repeating: identity, count: 1)
             let sink = output.view(shape: Shape()).sink.setFailureType(to: ReductionFailure.self)
@@ -663,7 +708,7 @@ struct ReductionTests {
             let calls = Atomic(0)
 
             #expect(throws: ReductionFailure.combine(2)) {
-                try source.reduceTree(
+                try source.reduceAll(
                     identity,
                     { lhs, rhs throws(ReductionFailure) in
                         if calls.wrappingAdd(1, ordering: .relaxed).newValue == 2 {
@@ -671,7 +716,7 @@ struct ReductionTests {
                         }
                         return ReductionTrackedElement(lhs.value + rhs.value, lifetime: lifetime)
                     },
-                    into: sink, scratch: view, using: .sequential()
+                    into: sink, scratch: view, strategy: .tree, using: .sequential()
                 )
             }
 
@@ -679,12 +724,12 @@ struct ReductionTests {
             for offset in 0 ..< scratch.count {
                 #expect(scratch[offset].value >= 0)
             }
-            try source.reduceTree(
+            try source.reduceAll(
                 identity,
                 { lhs, rhs throws(ReductionFailure) in
                     ReductionTrackedElement(lhs.value + rhs.value, lifetime: lifetime)
                 },
-                into: sink, scratch: view, using: .sequential()
+                into: sink, scratch: view, strategy: .tree, using: .sequential()
             )
             #expect(output[0].value == 28)
         }

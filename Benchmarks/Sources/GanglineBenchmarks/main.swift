@@ -379,10 +379,11 @@ private func runTreeReduction<B: Backend>(
     )
     let outputSink = Push<0, Never, Double>(shape: Shape(), into: output)
 
-    await source.reduceTree(
+    await source.reduceAll(
         0, +,
         into: outputSink,
         scratch: scratchView,
+        strategy: .tree,
         using: backend
     )
     return output[0]
@@ -396,9 +397,12 @@ private func runSerialChunkReduction(
     let scratch = MutableStorageView(
         source: Pull(from: UnsafeBufferPointer(partials.value)), sink: Push(into: partials.value)
     )
-    source.reduceChunks(
-        0, +, into: Push<0, Never, Double>(shape: Shape(), into: output.value),
-        scratch: scratch, chunkCount: chunks, using: .sequential()
+    source.reduceAll(
+        0, +,
+        into: Push<0, Never, Double>(shape: Shape(), into: output.value),
+        scratch: scratch,
+        strategy: .chunked(chunkCount: chunks),
+        using: .sequential()
     )
     return output.value[0]
 }
@@ -429,9 +433,12 @@ private func runSerialTreeReduction(
     let storage = MutableStorageView(
         source: Pull(from: UnsafeBufferPointer(scratch.value)), sink: Push(into: scratch.value)
     )
-    Pull(from: UnsafeBufferPointer(input.value)).reduceTree(
-        0, +, into: Push<0, Never, Double>(shape: Shape(), into: output.value),
-        scratch: storage, using: .sequential()
+    Pull(from: UnsafeBufferPointer(input.value)).reduceAll(
+        0, +,
+        into: Push<0, Never, Double>(shape: Shape(), into: output.value),
+        scratch: storage,
+        strategy: .tree,
+        using: .sequential()
     )
     return output.value[0]
 }
@@ -479,10 +486,11 @@ private func runTreeReduction<B: SynchronousBackend>(
     )
     let outputSink = Push<0, Never, Double>(shape: Shape(), into: output)
 
-    source.reduceTree(
+    source.reduceAll(
         0, +,
         into: outputSink,
         scratch: scratchView,
+        strategy: .tree,
         using: backend
     )
     return output[0]
@@ -495,7 +503,7 @@ private func runAllocatedTreeReduction<B: Backend>(
 ) async -> Double where B.BodyFailure == Never, B.Failure == Never {
     let scratch = Buffer(
         repeating: 0.0,
-        count: treeReductionScratchCount(count)
+        count: ReduceAllStrategy.tree.scratchCount(for: count)
     )
     let output = Buffer(repeating: 0.0, count: 1)
     return await runTreeReduction(
@@ -521,9 +529,13 @@ private func runChunkReduction<B: Backend>(
         source: Pull(shape: shape, from: UnsafeBufferPointer(partials.value)),
         sink: Push(shape: shape, into: partials.value)
     )
-    await source.reduceChunks(
-        0, +, into: Push<0, Never, Double>(shape: Shape(), into: output.value),
-        scratch: scratch, chunkCount: chunkCount, using: backend, with: context
+    await source.reduceAll(
+        0, +,
+        into: Push<0, Never, Double>(shape: Shape(), into: output.value),
+        scratch: scratch,
+        strategy: .chunked(chunkCount: chunkCount),
+        using: backend,
+        with: context
     )
     return output.value[0]
 }
@@ -535,7 +547,7 @@ private func runAllocatedTreeReduction<B: SynchronousBackend>(
 ) -> Double where B.BodyFailure == Never, B.Failure == Never {
     let scratch = Buffer(
         repeating: 0.0,
-        count: treeReductionScratchCount(count)
+        count: ReduceAllStrategy.tree.scratchCount(for: count)
     )
     let output = Buffer(repeating: 0.0, count: 1)
     return runTreeReduction(
@@ -1018,7 +1030,7 @@ private func makeBenchmarks(configuration: Configuration) -> [Benchmark] {
     let reshapeOutput = Buffer(repeating: 0.0, count: count)
     let heavySequentialOutput = Buffer(repeating: 0.0, count: count)
     let heavyParallelOutput = Buffer(repeating: 0.0, count: count)
-    let reductionScratchCount = treeReductionScratchCount(count)
+    let reductionScratchCount = ReduceAllStrategy.tree.scratchCount(for: count)
     let reductionSequentialScratch = Buffer(repeating: 0.0, count: reductionScratchCount)
     let reductionSequentialOutput = Buffer(repeating: 0.0, count: 1)
     let reductionParallelScratch = Buffer(repeating: 0.0, count: reductionScratchCount)

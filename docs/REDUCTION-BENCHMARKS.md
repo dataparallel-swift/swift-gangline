@@ -75,9 +75,9 @@ across escaping task closures are separate concerns.
 
 ## Public Chunk Reduction (2026-10-29)
 
-`Pull.reduceChunks` now exposes balanced contiguous chunk folds with explicit
+The chunked strategy of `Pull.reduceAll` exposes balanced contiguous chunk folds with explicit
 chunk count, reusable initialized O(k) scratch and a final scalar sink. It does
-not change `reduceTree`. The initial result is incorporated once in the final
+not change the tree strategy. The initial result is incorporated once in the final
 ordered fold, not once per chunk. The caller selects the strategy explicitly.
 The [reduction guide](../Sources/Gangline/Gangline.docc/Articles/Reductions.md)
 owns usage, grouping and failure contracts.

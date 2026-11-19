@@ -50,7 +50,7 @@ execution failures to `Never` and offer synchronous and asynchronous forms.
 Concrete and generic Seq comparisons both use the synchronous capability, so
 they do not conflate generic specialization with the inherited async bridge.
 
-The `reduction chunks` group compares the public `reduceChunks` terminal with
+The `reduction chunks` group compares the public `reduceAll` chunked strategy with
 hand-written raw-buffer and Pull-backed TaskGroup folds at matching chunk/task
 counts. All three reuse initialized partial storage and read the same input
 buffer. Library timings include the scalar sink launch; hand-written controls

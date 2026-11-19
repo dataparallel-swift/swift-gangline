@@ -5,8 +5,27 @@ Fold one axis lazily, or reduce an entire source through an explicit final sink.
 ## Overview
 
 Choose `Pull.reduce(along:_:_:)` for an ordered fold of one axis that returns a
-lazy source. Choose `reduceTree` or `reduceChunks` for a whole-source reduction
+lazy source. Choose `reduceAll` for a whole-source reduction
 driven immediately through a backend and an explicit scalar sink.
+
+### Whole-Source Strategy Selection
+
+`Pull.reduceAll(_:_:into:scratch:strategy:using:with:)` accepts a
+``ReduceAllStrategy``. The default is `.chunked(chunkCount: 32)`, a fixed
+grouping choice rather than an adaptive processor count. Select `.tree` for
+the adjacent-pair tree described below. Strategies determine parenthesization,
+not just performance: switching strategies or chunk counts can change
+floating-point results. Backend scheduling never changes the selected grouping.
+
+Use the same strategy to size workspace and execute:
+
+```swift
+let strategy = ReduceAllStrategy.chunked(chunkCount: 32)
+let scratchCount = strategy.scratchCount(for: source.shape.size)
+```
+
+Allocate or reuse initialized scratch with at least `scratchCount` elements,
+then pass both `scratch` and `strategy` to `reduceAll`.
 
 ### Ordered Axis Fold
 
@@ -55,7 +74,7 @@ minus one. Result shapes follow the normal `Shape` size constraints.
 
 ### Whole-Source Tree Reduction
 
-`Pull.reduceTree(_:_:into:scratch:using:with:)` is an explicit-sink terminal.
+`reduceAll(..., strategy: .tree, using: ...)` is an explicit-sink terminal.
 It requires `Element: Sendable`: the caller-supplied initial result
 is captured by backend work. `@Sendable` on the combining function constrains
 its captures, not the sendability of its arguments or result.
@@ -91,7 +110,7 @@ results; synchronize any shared side effects.
 
 ### Initialized Workspace
 
-Use ``treeReductionScratchCount(_:)`` with `source.shape.size` to allocate or
+Use `ReduceAllStrategy.tree.scratchCount(for: source.shape.size)` to allocate or
 reuse sufficient initialized rank-one scratch. Pass it as a
 ``MutableStorageView``. Zero and one input elements need zero scratch slots.
 Larger scratch is accepted; its initial values do not contribute to the result.
@@ -107,7 +126,7 @@ implementation.
 
 ### Contiguous Chunk Reduction
 
-Use `Pull.reduceChunks(_:_:into:scratch:chunkCount:using:with:)` for a CPU-oriented
+Use `reduceAll(..., strategy: .chunked(chunkCount: k), using: ...)` for a CPU-oriented
 alternative to the portable tree. It makes one intermediate backend launch:
 each indexed body sequentially folds a contiguous, nonempty row-major chunk.
 The final scalar launch folds the partials in chunk order, starting with the
@@ -128,7 +147,7 @@ need no scratch, but still launch the scalar sink. This preserves the same
 operand order, failure origins, joined completion and sink-fusion behavior as
 the tree operation; the parenthesization differs.
 
-Use ``chunkReductionScratchCount(_:chunkCount:)`` to size initialized scratch.
+Use the strategy's ``ReduceAllStrategy/scratchCount(for:)`` to size initialized scratch.
 It requires O(*k*) slots for *k* nonempty chunks, instead of the tree's O(*n*)
 storage. Its final fold is O(*k*) sequential work. As with the tree, scratch
 values are replaced, not initialized, and remain destructible after failures.
@@ -139,7 +158,7 @@ useful measurement starting point. A `MulticoreContext(maximumTaskCount:)`
 independently bounds task submissions: it can schedule multiple reduction
 chunks in one task. Neither value is a physical thread count. Measure small
 inputs as well: task submission can cost more than a serial fold. The library
-does not automatically select a cutoff or change algorithms behind `reduceTree`.
+does not automatically select a cutoff or change the requested strategy.
 
 ### Fuse The Final Commit
 

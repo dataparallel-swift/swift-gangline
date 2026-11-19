@@ -20,43 +20,15 @@ import GanglineCore
 /// per nonempty chunk, up to `min(elementCount, chunkCount)`.
 /// The element count must be nonnegative and the requested chunk count positive.
 @inlinable
-public func chunkReductionScratchCount(_ elementCount: Int, chunkCount: Int) -> Int {
+func _chunkReductionScratchCount(_ elementCount: Int, chunkCount: Int) -> Int {
     precondition(elementCount >= 0, "chunk reduction element count must be non-negative")
     precondition(chunkCount > 0, "chunk reduction chunk count must be positive")
     return elementCount > 1 ? min(elementCount, chunkCount) : 0
 }
 
-public extension Pull where Element: Sendable {
-    /// Reduces contiguous row-major chunks into a scalar sink.
-    ///
-    /// At most `chunkCount` nonempty chunks are formed, with the first chunks
-    /// receiving any extra elements. Each chunk folds sequentially from its
-    /// first element. After that pass joins, partials are folded in chunk order
-    /// starting with `initialResult`. Empty input writes the initial result;
-    /// singleton input combines it with the only element. The initial result
-    /// need not be an identity and is not repeated inside each chunk.
-    ///
-    /// Grouping depends on `chunkCount`, not backend scheduling. Associativity,
-    /// but not commutativity, is required to preserve a mathematical result
-    /// under regrouping; floating-point results can differ from `reduceTree`
-    /// or a sequential fold. Evaluation between chunks may be concurrent.
-    ///
-    /// `chunkCount` must be positive. Scratch must be initialized, contain at
-    /// least ``chunkReductionScratchCount(_:chunkCount:)`` elements and address
-    /// disjoint slots. Scratch, source and output storage must not overlap and
-    /// must remain valid until completion. No element buffers are allocated.
-    /// On success each source is produced once and the sink is consumed once.
-    /// Scratch remains initialized with unspecified contents after failure.
-    ///
-    /// Nontrivial input uses one intermediate backend pass and one scalar final
-    /// pass. All started work joins before returning or throwing; the sink is
-    /// reached only after intermediate work and final combining succeed. Sink
-    /// side effects are not rolled back. Producer, combining and sink errors
-    /// are body failures; launch errors are backend failures. The selected
-    /// backend policy determines the thrown type and cancellation behavior.
-    /// See <doc:Reductions> for algorithm selection and final-sink fusion.
+extension Pull where Element: Sendable {
     @inlinable
-    func reduceChunks<B: Backend>(
+    func _reduceAllChunked<B: Backend>(
         _ initialResult: Element,
         _ combining: @Sendable @escaping (Element, Element) throws(Failure) -> Element,
         into output: Push<0, Failure, Element>,
@@ -65,7 +37,7 @@ public extension Pull where Element: Sendable {
         using _: B,
         with context: B.Context = B.defaultContext
     ) async throws(B.Failure) where B.BodyFailure == Failure {
-        let required = chunkReductionScratchCount(shape.size, chunkCount: chunkCount)
+        let required = _chunkReductionScratchCount(shape.size, chunkCount: chunkCount)
         precondition(
             scratch.shape.size >= required,
             "chunk reduction requires at least \(required) scratch elements; received \(scratch.shape.size)"
@@ -104,12 +76,8 @@ public extension Pull where Element: Sendable {
         }
     }
 
-    /// Synchronous execution using the selected backend.
-    ///
-    /// Shares the grouping, scratch and failure contract of
-    /// ``reduceChunks(_:_:into:scratch:chunkCount:using:with:)-8mpj9``.
     @inlinable
-    func reduceChunks<B: SynchronousBackend>(
+    func _reduceAllChunked<B: SynchronousBackend>(
         _ initialResult: Element,
         _ combining: @Sendable @escaping (Element, Element) throws(Failure) -> Element,
         into output: Push<0, Failure, Element>,
@@ -118,7 +86,7 @@ public extension Pull where Element: Sendable {
         using _: B,
         with context: B.Context = B.defaultContext
     ) throws(B.Failure) where B.BodyFailure == Failure {
-        let required = chunkReductionScratchCount(shape.size, chunkCount: chunkCount)
+        let required = _chunkReductionScratchCount(shape.size, chunkCount: chunkCount)
         precondition(
             scratch.shape.size >= required,
             "chunk reduction requires at least \(required) scratch elements; received \(scratch.shape.size)"

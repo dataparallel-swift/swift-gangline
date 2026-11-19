@@ -13,7 +13,6 @@
 // limitations under the License.
 
 import GanglineCore
-import Synchronization
 import Testing
 
 private enum BackendFailureViolation: Error, CustomStringConvertible {
@@ -36,18 +35,20 @@ private enum BackendFailureViolation: Error, CustomStringConvertible {
     }
 }
 
-package func evaluateBackendFailureConformance<B: Backend>(
+package func evaluateBackendFailureConformance<let Rank: Int, B: Backend>(
     _ test: BackendFailureConformanceCase,
     _: B,
     fixture: BackendFailureConformanceFixture<B>,
-    configuration: BackendConformanceConfiguration
-) async -> PropertyFailure<Shape<1>>? where B.BodyFailure == ConformanceBodyFailure {
-    let generator: Generator<Shape<1>> = shapeGenerator(
+    configuration: BackendConformanceConfiguration,
+    rank _: Shape<Rank>.Type = Shape<1>.self,
+    settle: @Sendable () async -> Void = settleConformanceWork
+) async -> PropertyFailure<Shape<Rank>>? where B.BodyFailure == ConformanceBodyFailure {
+    let generator: Generator<Shape<Rank>> = shapeGenerator(
         extents: 1 ... configuration.maximumExtent,
         maximumSize: configuration.maximumShapeSize
     )
     let propertyConfiguration = PropertyConfiguration(
-        testCount: configuration.iterationCount,
+        testCount: Rank == 0 ? 1 : configuration.iterationCount,
         maximumSize: configuration.maximumShapeSize,
         maximumShrinkCount: configuration.maximumShrinkCount,
         seed: configuration.seed.map(PropertySeed.init) ?? .random()
@@ -84,7 +85,7 @@ package func evaluateBackendFailureConformance<B: Backend>(
 
     case .racedWithBodyFailure:
         return await evaluateProperty(generator, configuration: propertyConfiguration) { shape in
-            let state = ConformanceVisitState()
+            let state = ConformanceVisitState(count: shape.size)
             let storage = ConformanceWriteStorage(count: shape.size)
             var executionFailure: ExecutionError<ConformanceBodyFailure, B.BackendFailure>?
 
@@ -93,9 +94,9 @@ package func evaluateBackendFailureConformance<B: Backend>(
                     guard let visit = state.begin(index, in: shape) else {
                         return
                     }
-                    defer { state.complete(visit.mask) }
-                    storage.write(linearIndex: visit.linear)
-                    throw ConformanceBodyFailure(linearIndex: visit.linear)
+                    defer { state.complete(visit) }
+                    storage.write(linearIndex: visit)
+                    throw ConformanceBodyFailure(linearIndex: visit)
                 }
                 executionFailure = nil
             } catch let error as B.Failure {
@@ -104,16 +105,17 @@ package func evaluateBackendFailureConformance<B: Backend>(
                 preconditionFailure("typed backend execution threw an unexpected error type")
             }
 
+            try await state.finish(storage: storage, settle: settle)
             guard let executionFailure else {
                 throw BackendFailureViolation.returnedSuccess
             }
-            let visits = state.visits.load(ordering: .relaxed)
-            if visits == 0 {
+            let visits = state.visits.snapshot()
+            if visits.allSatisfy({ $0 == 0 }) {
                 throw BackendFailureViolation.noBodyStarted
             }
             switch executionFailure {
             case let .body(failure):
-                if visits & (UInt64(1) << failure.linearIndex) == 0 {
+                if !state.visits.contains(failure.linearIndex) {
                     throw BackendFailureViolation.wrongBodyFailure(failure.linearIndex)
                 }
             case let .backend(failure):
@@ -123,13 +125,12 @@ package func evaluateBackendFailureConformance<B: Backend>(
                     )
                 }
             }
-            try validateCompletionBarrier(state: state, storage: storage)
             return true
         }
 
     case .completionBarrier:
         return await evaluateProperty(generator, configuration: propertyConfiguration) { shape in
-            let state = ConformanceVisitState()
+            let state = ConformanceVisitState(count: shape.size)
             let storage = ConformanceWriteStorage(count: shape.size)
             var executionFailure: ExecutionError<ConformanceBodyFailure, B.BackendFailure>?
 
@@ -138,8 +139,8 @@ package func evaluateBackendFailureConformance<B: Backend>(
                     guard let visit = state.begin(index, in: shape) else {
                         return
                     }
-                    storage.write(linearIndex: visit.linear)
-                    state.complete(visit.mask)
+                    storage.write(linearIndex: visit)
+                    state.complete(visit)
                 }
                 executionFailure = nil
             } catch let error as B.Failure {
@@ -148,11 +149,12 @@ package func evaluateBackendFailureConformance<B: Backend>(
                 preconditionFailure("typed backend execution threw an unexpected error type")
             }
 
+            try await state.finish(storage: storage, settle: settle)
             guard let executionFailure else {
                 throw BackendFailureViolation.returnedSuccess
             }
-            let visits = state.visits.load(ordering: .relaxed)
-            if visits == 0 {
+            let visits = state.visits.snapshot()
+            if visits.allSatisfy({ $0 == 0 }) {
                 throw BackendFailureViolation.noBodyStarted
             }
             switch executionFailure {
@@ -165,7 +167,6 @@ package func evaluateBackendFailureConformance<B: Backend>(
             case let .body(failure):
                 throw failure
             }
-            try validateCompletionBarrier(state: state, storage: storage)
             return true
         }
     }

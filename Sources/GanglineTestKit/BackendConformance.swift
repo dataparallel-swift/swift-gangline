@@ -18,13 +18,14 @@ import Testing
 
 /// Configuration for generated backend conformance checks.
 public struct BackendConformanceConfiguration: Sendable {
-    /// Number of generated shapes checked by each property.
+    /// Number of generated shapes checked per non-scalar rank by each property.
+    /// Scalar checks run once.
     public var iterationCount: Int
 
     /// Largest extent generated in any dimension.
     public var maximumExtent: Int
 
-    /// Largest number of elements generated in a shape. Must be in `1...64`.
+    /// Largest number of elements generated in a shape. Must be positive.
     public var maximumShapeSize: Int
 
     /// Maximum number of shrink candidates evaluated after a failure.
@@ -44,8 +45,8 @@ public struct BackendConformanceConfiguration: Sendable {
         precondition(iterationCount > 0, "backend conformance iteration count must be positive")
         precondition(maximumExtent > 0, "backend conformance maximum extent must be positive")
         precondition(
-            maximumShapeSize >= 1 && maximumShapeSize <= 64,
-            "backend conformance maximum shape size must be in 1...64"
+            maximumShapeSize >= 1,
+            "backend conformance maximum shape size must be positive"
         )
         precondition(maximumShrinkCount >= 0, "backend conformance shrink count must be non-negative")
         self.iterationCount = iterationCount
@@ -55,12 +56,13 @@ public struct BackendConformanceConfiguration: Sendable {
         self.seed = seed
     }
 
-    /// A higher-iteration configuration intended for sanitizer and soak tests.
+    /// A higher-iteration configuration with domains up to 256 elements,
+    /// intended for sanitizer and soak tests.
     public static func stress(
         iterationCount: Int = 1000,
         seed: UInt64? = nil
     ) -> Self {
-        Self(iterationCount: iterationCount, seed: seed)
+        Self(iterationCount: iterationCount, maximumExtent: 16, maximumShapeSize: 256, seed: seed)
     }
 }
 
@@ -74,7 +76,8 @@ public enum BackendConformanceCase: String, CaseIterable, Sendable {
 
     /// A body failure retains its origin and no index is invoked more than once.
     ///
-    /// Work that has not started when the failure occurs may be omitted.
+    /// Exercises ranks zero through three, with single and multiple failing
+    /// indexes. Work that has not started when the failure occurs may be omitted.
     case bodyFailure
 
     /// Return and throw paths wait for started bodies and publish their writes.
@@ -196,13 +199,21 @@ public enum BackendFailureConformanceCase: String, CaseIterable, Sendable {
         configuration: BackendConformanceConfiguration = BackendConformanceConfiguration(),
         sourceLocation: SourceLocation = #_sourceLocation
     ) async where B.BodyFailure == ConformanceBodyFailure {
-        if let failure = await evaluateBackendFailureConformance(
-            self,
-            backend,
-            fixture: fixture,
-            configuration: configuration
-        ) {
-            recordPropertyFailure(failure, sourceLocation: sourceLocation)
+        await checkRank(Shape<0>.self)
+        await checkRank(Shape<1>.self)
+        await checkRank(Shape<2>.self)
+        await checkRank(Shape<3>.self)
+
+        func checkRank<let Rank: Int>(_ rank: Shape<Rank>.Type) async {
+            if let failure = await evaluateBackendFailureConformance(
+                self,
+                backend,
+                fixture: fixture,
+                configuration: configuration,
+                rank: rank
+            ) {
+                recordPropertyFailure(failure, sourceLocation: sourceLocation)
+            }
         }
     }
 }
@@ -223,7 +234,7 @@ extension BackendFailureConformanceCase: CustomTestStringConvertible {
 private enum ExactVisitFailure: Error, CustomStringConvertible {
     case outOfRange
     case duplicate
-    case missing(expected: UInt64, actual: UInt64)
+    case missing(expected: [UInt64], actual: [UInt64])
 
     var description: String {
         switch self {
@@ -325,7 +336,7 @@ private func evaluateExactVisitConformance<let Rank: Int, B: Backend>(
         generator,
         configuration: propertyConfiguration
     ) { shape in
-        let visits = Atomic(UInt64(0))
+        let visits = ConformanceBitSet(count: shape.size)
         let observedDuplicate = Atomic(false)
         let observedOutOfRange = Atomic(false)
 
@@ -334,9 +345,7 @@ private func evaluateExactVisitConformance<let Rank: Int, B: Backend>(
                 observedOutOfRange.store(true, ordering: .relaxed)
                 return
             }
-            let mask = UInt64(1) << shape.linearize(index)
-            let previous = visits.bitwiseOr(mask, ordering: .relaxed).oldValue
-            if previous & mask != 0 {
+            if visits.insert(shape.linearize(index)) {
                 observedDuplicate.store(true, ordering: .relaxed)
             }
         }
@@ -349,7 +358,7 @@ private func evaluateExactVisitConformance<let Rank: Int, B: Backend>(
         }
 
         let expected = expectedVisitMask(count: shape.size)
-        let actual = visits.load(ordering: .relaxed)
+        let actual = visits.snapshot()
         if actual != expected {
             throw ExactVisitFailure.missing(expected: expected, actual: actual)
         }
@@ -357,6 +366,10 @@ private func evaluateExactVisitConformance<let Rank: Int, B: Backend>(
     }
 }
 
-package func expectedVisitMask(count: Int) -> UInt64 {
-    count == 64 ? UInt64.max : (UInt64(1) << count) - 1
+package func expectedVisitMask(count: Int) -> [UInt64] {
+    var words = [UInt64](repeating: .max, count: count / 64)
+    if count % 64 != 0 {
+        words.append((UInt64(1) << (count % 64)) - 1)
+    }
+    return words
 }

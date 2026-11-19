@@ -18,6 +18,72 @@ import GanglineTestKit
 import Synchronization
 import Testing
 
+/// A manual scheduler makes post-return work deterministic without relying on
+/// sleeps or occupying cooperative executor threads while waiting for a gate.
+private final class DeferredInvocations: Sendable {
+    private let pending = Mutex<[@Sendable () -> Void]>([])
+
+    func enqueue(_ invocation: @Sendable @escaping () -> Void) {
+        pending.withLock { $0.append(invocation) }
+    }
+
+    func run() {
+        let invocations = pending.withLock { pending in
+            let result = pending
+            pending.removeAll()
+            return result
+        }
+        for invocation in invocations {
+            invocation()
+        }
+    }
+}
+
+private struct EarlyReturnBackend: Backend {
+    typealias Errors = BodyErrors<ConformanceBodyFailure>
+    static var defaultContext: DeferredInvocations {
+        DeferredInvocations()
+    }
+
+    static func parallelFor<let Rank: Int>(
+        _ shape: Shape<Rank>,
+        with context: borrowing DeferredInvocations,
+        _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
+    ) async throws(BodyFailure) {
+        for linear in 0 ..< shape.size {
+            let index = shape.delinearize(linear)
+            context.enqueue { _ = try? body(index) }
+        }
+    }
+}
+
+private struct LateInvokeBackend: Backend {
+    typealias Errors = BodyErrors<ConformanceBodyFailure>
+    static var defaultContext: DeferredInvocations {
+        DeferredInvocations()
+    }
+
+    static func parallelFor<let Rank: Int>(
+        _ shape: Shape<Rank>,
+        with context: borrowing DeferredInvocations,
+        _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
+    ) async throws(BodyFailure) {
+        for linear in 0 ..< shape.size {
+            let index = shape.delinearize(linear)
+            do {
+                try body(index)
+            } catch {
+                context.enqueue { _ = try? body(index) }
+                throw error
+            }
+        }
+        if shape.size > 0 {
+            let index = shape.delinearize(0)
+            context.enqueue { _ = try? body(index) }
+        }
+    }
+}
+
 private struct OutOfRangeBackend: Backend {
     typealias Errors = CombinedErrors<ConformanceBodyFailure, Never>
 
@@ -81,6 +147,24 @@ private struct OmittingAfterFailureBackend: Backend {
 private enum FixtureFailure: Error, Equatable, Sendable {
     case expected
     case unexpected
+}
+
+private struct LateBackendFailureBackend: Backend {
+    typealias Errors = CombinedErrors<ConformanceBodyFailure, FixtureFailure>
+    static var defaultContext: DeferredInvocations {
+        DeferredInvocations()
+    }
+
+    static func parallelFor<let Rank: Int>(
+        _ shape: Shape<Rank>,
+        with context: borrowing DeferredInvocations,
+        _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
+    ) async throws(Failure) {
+        let index = shape.delinearize(0)
+        _ = try? body(index)
+        context.enqueue { _ = try? body(index) }
+        throw .backend(.expected)
+    }
 }
 
 private struct MisclassifyingBackend: Backend {
@@ -174,23 +258,44 @@ private struct FailureFixtureBackend: Backend {
     }
 }
 
-private struct RankRecordingBackend: Backend {
-    typealias Errors = CombinedErrors<ConformanceBodyFailure, Never>
+private final class RankRecorder: Sendable {
+    let observed = Atomic(UInt64(0))
+    let sawLargeShape = Atomic(false)
+    let sawMultipleFailures = Atomic(false)
+}
 
-    static let observedRanks = Atomic(UInt64(0))
+private struct RecordingBackend: Backend {
+    typealias Errors = BodyErrors<ConformanceBodyFailure>
+    static var defaultContext: RankRecorder {
+        RankRecorder()
+    }
 
     static func parallelFor<let Rank: Int>(
         _ shape: Shape<Rank>,
-        with _: borrowing Void,
+        with recorder: borrowing RankRecorder,
         _ body: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
-    ) async throws(ExecutionError<BodyFailure, Never>) {
-        observedRanks.bitwiseOr(UInt64(1) << Rank, ordering: .relaxed)
+    ) async throws(BodyFailure) {
+        recorder.observed.bitwiseOr(UInt64(1) << Rank, ordering: .relaxed)
+        if shape.size > 64 {
+            recorder.sawLargeShape.store(true, ordering: .relaxed)
+        }
+        var firstFailure: BodyFailure?
+        var failureCount = 0
         for linear in 0 ..< shape.size {
             do {
                 try body(shape.delinearize(linear))
             } catch {
-                throw .body(error)
+                failureCount += 1
+                if firstFailure == nil {
+                    firstFailure = error
+                }
             }
+        }
+        if failureCount > 1 {
+            recorder.sawMultipleFailures.store(true, ordering: .relaxed)
+        }
+        if let firstFailure {
+            throw firstFailure
         }
     }
 }
@@ -204,14 +309,142 @@ private let conformanceConfiguration: BackendConformanceConfiguration = {
     }
     return BackendConformanceConfiguration(
         iterationCount: 100,
-        maximumExtent: 8,
-        maximumShapeSize: 64,
+        maximumExtent: 16,
+        maximumShapeSize: 256,
         seed: 0xC0FFEE
     )
 }()
 
 @Suite("Backend conformance")
 struct BackendConformanceTests {
+    @Test(arguments: [false, true])
+    func completionBarrierRejectsEarlyReturn(releaseWork: Bool) async throws {
+        let scheduler = DeferredInvocations()
+        let failure = try #require(await evaluateCompletionBarrierConformance(
+            backend: EarlyReturnBackend(), context: scheduler,
+            configuration: BackendConformanceConfiguration(
+                iterationCount: 1, maximumShrinkCount: 0, seed: 42
+            ),
+            settle: {
+                if releaseWork {
+                    scheduler.run()
+                }
+            }
+        ))
+        #expect(failure.failureDescription?.contains(releaseWork ? "after parallelFor" : "expected") == true)
+        scheduler.run()
+    }
+
+    @Test func completionBarrierRejectsLateInvocationAfterSuccess() async throws {
+        let scheduler = DeferredInvocations()
+        let failure = try #require(await evaluateCompletionBarrierConformance(
+            backend: LateInvokeBackend(), context: scheduler,
+            configuration: BackendConformanceConfiguration(
+                iterationCount: 1, maximumShrinkCount: 0, seed: 42
+            ),
+            settle: { scheduler.run() }
+        ))
+        #expect(failure.failureDescription?.contains("after parallelFor") == true)
+    }
+
+    @Test func bodyFailureRejectsLateInvocationAfterThrow() async throws {
+        let scheduler = DeferredInvocations()
+        let failure = try #require(await evaluateBodyFailureConformance(
+            backend: LateInvokeBackend(), context: scheduler,
+            configuration: BackendConformanceConfiguration(
+                iterationCount: 1, maximumShrinkCount: 0, seed: 42
+            ),
+            settle: { scheduler.run() }
+        ))
+        #expect(failure.failureDescription?.contains("after parallelFor") == true)
+    }
+
+    @Test func backendFailureRejectsLateInvocationAfterThrow() async throws {
+        let scheduler = DeferredInvocations()
+        let failure = try #require(await evaluateBackendFailureConformance(
+            .completionBarrier, LateBackendFailureBackend(),
+            fixture: BackendFailureConformanceFixture(context: scheduler, expectedFailure: .expected),
+            configuration: BackendConformanceConfiguration(
+                iterationCount: 1, maximumShrinkCount: 0, seed: 42
+            ),
+            settle: { scheduler.run() }
+        ))
+        #expect(failure.failureDescription?.contains("after parallelFor") == true)
+    }
+
+    @Test func completionSnapshotCannotBeRepairedByFinishingAfterReturn() async throws {
+        let state = ConformanceVisitState(count: 1)
+        let storage = ConformanceWriteStorage(count: 1)
+        let visit = try #require(state.begin(Index(0), in: Shape(1)))
+        storage.write(linearIndex: visit)
+        await #expect(throws: CompletionBarrierViolation.activeBodies(1)) {
+            try await state.finish(storage: storage, settle: { state.complete(visit) })
+        }
+    }
+
+    @Test func observationWindowSurvivesCallerCancellation() async {
+        let elapsed = await Task.detached {
+            withUnsafeCurrentTask { $0?.cancel() }
+            let start = ContinuousClock.now
+            await settleConformanceWork()
+            return start.duration(to: .now)
+        }.value
+        #expect(elapsed >= .milliseconds(2))
+    }
+
+    @Test func completionBarrierChecksPublishedWrites() async throws {
+        let state = ConformanceVisitState(count: 1)
+        let storage = ConformanceWriteStorage(count: 1)
+        let visit = try #require(state.begin(Index(0), in: Shape(1)))
+        state.complete(visit)
+        await #expect(throws: CompletionBarrierViolation.invisibleWrite(0)) {
+            try await state.finish(storage: storage, settle: {})
+        }
+    }
+
+    @Test func visitTrackingCrossesWordBoundaries() {
+        for count in [0, 1, 63, 64, 65, 128, 257] {
+            let bits = ConformanceBitSet(count: count)
+            for linear in 0 ..< count {
+                #expect(!bits.insert(linear))
+                #expect(bits.insert(linear))
+                #expect(bits.contains(linear))
+            }
+            #expect(bits.snapshot() == expectedVisitMask(count: count))
+            #expect(!bits.contains(-1))
+            #expect(!bits.contains(count))
+        }
+    }
+
+    @Test(arguments: BackendConformanceCase.allCases)
+    func generatedChecksExerciseLargeDomains(test: BackendConformanceCase) async {
+        let recorder = RankRecorder()
+        await test.check(
+            RecordingBackend(), context: recorder,
+            configuration: BackendConformanceConfiguration(
+                iterationCount: 20, maximumExtent: 128, maximumShapeSize: 257, seed: 42
+            )
+        )
+        let sawLargeShape = recorder.sawLargeShape.load(ordering: .relaxed)
+        #expect(sawLargeShape)
+        if test != .exactVisits {
+            let sawMultipleFailures = recorder.sawMultipleFailures.load(ordering: .relaxed)
+            #expect(sawMultipleFailures)
+        }
+    }
+
+    @Test(arguments: [BackendConformanceCase.bodyFailure, .completionBarrier])
+    func failureChecksCoverScalarThroughRankThreeShapes(test: BackendConformanceCase) async {
+        // Independent contexts avoid sharing the recorder with the exact-visit
+        // check, which Swift Testing can run concurrently.
+        let ranks = RankRecorder()
+        await test.check(
+            RecordingBackend(), context: ranks,
+            configuration: BackendConformanceConfiguration(iterationCount: 5, seed: 42)
+        )
+        #expect(ranks.observed.load(ordering: .relaxed) == 0b1111)
+    }
+
     @Test func stressConfigurationRaisesTheDefaultIterationCount() {
         let configuration = BackendConformanceConfiguration.stress(seed: 0x5EED)
 
@@ -265,14 +498,14 @@ struct BackendConformanceTests {
     }
 
     @Test func exactVisitsCoversScalarThroughRankThreeShapes() async {
-        RankRecordingBackend.observedRanks.store(0, ordering: .relaxed)
+        let ranks = RankRecorder()
 
         await BackendConformanceCase.exactVisits.check(
-            RankRecordingBackend(),
+            RecordingBackend(), context: ranks,
             configuration: conformanceConfiguration
         )
 
-        #expect(RankRecordingBackend.observedRanks.load(ordering: .relaxed) == 0b1111)
+        #expect(ranks.observed.load(ordering: .relaxed) == 0b1111)
     }
 
     @Test func exactVisitsDetectsAndShrinksAnOutOfRangeBackend() async throws {
@@ -288,7 +521,7 @@ struct BackendConformanceTests {
 
     @Test func bodyFailureDetectsDuplicateVisits() async throws {
         let failure = try #require(await evaluateBodyFailureConformance(
-            DuplicateAfterFailureBackend(),
+            backend: DuplicateAfterFailureBackend(),
             context: (),
             configuration: conformanceConfiguration
         ))
@@ -300,7 +533,7 @@ struct BackendConformanceTests {
         OmittingAfterFailureBackend.observedOmission.store(false, ordering: .relaxed)
 
         let failure = await evaluateBodyFailureConformance(
-            OmittingAfterFailureBackend(),
+            backend: OmittingAfterFailureBackend(),
             context: (),
             configuration: conformanceConfiguration
         )
@@ -312,7 +545,7 @@ struct BackendConformanceTests {
 
     @Test func bodyFailureDetectsMisclassifiedErrors() async throws {
         let failure = try #require(await evaluateBodyFailureConformance(
-            MisclassifyingBackend(),
+            backend: MisclassifyingBackend(),
             context: (),
             configuration: conformanceConfiguration
         ))

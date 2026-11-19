@@ -28,11 +28,18 @@ private enum MulticoreBodyFailure: Error, Equatable, Sendable {
 struct MulticoreTests {
     @Test(
         "TestKit: ",
-        arguments: BackendConformanceCase.allCases
+        arguments: BackendConformanceCase.allCases, [nil, 1, 2, 8, 128] as [Int?]
     )
-    func backendConformance(test: BackendConformanceCase) async {
-        await test.check(.parallel(),
-                         configuration: BackendConformanceConfiguration(seed: 0xC0FFEE))
+    func backendConformance(test: BackendConformanceCase, maximumTaskCount: Int?) async {
+        let iterations = ProcessInfo.processInfo.environment["GANGLINE_BACKEND_CONFORMANCE_ITERATIONS"]
+            .flatMap(Int.init) ?? 100
+        let context = maximumTaskCount.map { MulticoreContext(maximumTaskCount: $0) } ?? .defaultContext
+        await test.check(
+            .parallel(), context: context,
+            configuration: BackendConformanceConfiguration(
+                iterationCount: iterations, maximumExtent: 16, maximumShapeSize: 256, seed: 0xC0FFEE
+            )
+        )
     }
 
     @Test func executesChunksInIndependentChildTasks() async {

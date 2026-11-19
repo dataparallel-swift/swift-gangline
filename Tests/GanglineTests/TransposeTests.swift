@@ -53,6 +53,69 @@ struct TransposeTests {
         )
     }
 
+    @Test func rankThreeViewsShareTheUnderlyingAxisConvention() {
+        let shape = Shape(2, 3, 4)
+        let source = Pull(shape: shape) { $0[0] * 100 + $0[1] * 10 + $0[2] }
+        let view = source.transposed(axes: [2, 0, 1])
+
+        #expect(view.shape == Shape(4, 2, 3))
+        var expectedView: [Int] = []
+        for k in 0 ..< 4 {
+            for i in 0 ..< 2 {
+                for j in 0 ..< 3 {
+                    expectedView.append(i * 100 + j * 10 + k)
+                }
+            }
+        }
+        #expect(Array(view, using: .sequential()) == expectedView)
+
+        let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: shape.size)
+        buffer.initialize(repeating: -1)
+        defer {
+            buffer.deinitialize()
+            buffer.deallocate()
+        }
+        let sink = Push(shape: shape, into: buffer).transposed(axes: [2, 0, 1])
+        #expect(sink.shape == view.shape)
+        sink.drain(from: view, using: .sequential())
+
+        #expect(Array(buffer) == [
+            0, 1, 2, 3, 10, 11, 12, 13, 20, 21, 22, 23,
+            100, 101, 102, 103, 110, 111, 112, 113, 120, 121, 122, 123,
+        ])
+    }
+
+    @Test(arguments: [
+        [0, 1, 2], [0, 2, 1], [1, 0, 2],
+        [1, 2, 0], [2, 0, 1], [2, 1, 0],
+    ])
+    func rankThreeInverseRoundTripsRestoreBothViews(permutation: [Int]) {
+        let axes = InlineArray<3, Int> { permutation[$0] }
+        let inverse = InlineArray<3, Int> { permutation.firstIndex(of: $0)! }
+        let shape = Shape(2, 3, 4)
+        let source = Pull(shape: shape) { $0[0] * 100 + $0[1] * 10 + $0[2] }
+        let restored = source.transposed(axes: axes).transposed(axes: inverse)
+        let expected = [
+            0, 1, 2, 3, 10, 11, 12, 13, 20, 21, 22, 23,
+            100, 101, 102, 103, 110, 111, 112, 113, 120, 121, 122, 123,
+        ]
+
+        #expect(restored.shape == shape)
+        #expect(Array(restored, using: .sequential()) == expected)
+
+        let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: shape.size)
+        buffer.initialize(repeating: -1)
+        defer {
+            buffer.deinitialize()
+            buffer.deallocate()
+        }
+        let sink = Push(shape: shape, into: buffer)
+            .transposed(axes: axes).transposed(axes: inverse)
+        #expect(sink.shape == shape)
+        sink.drain(from: source, using: .sequential())
+        #expect(Array(buffer) == expected)
+    }
+
     @Test func memberAndFreeFormsTransposeSinks() {
         let memberBuffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 6)
         let freeBuffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 6)

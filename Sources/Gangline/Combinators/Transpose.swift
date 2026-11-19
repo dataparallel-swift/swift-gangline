@@ -40,8 +40,10 @@ func transposedShape<let Rank: Int>(
 public extension Pull {
     /// Returns a lazy view with its axes permuted.
     ///
-    /// `axes[resultAxis]` selects the source axis represented by each result
-    /// axis. Every source axis must appear exactly once.
+    /// `axes[j]` selects the underlying axis represented by view axis `j`:
+    /// `underlyingIndex[axes[j]] = viewIndex[j]` and
+    /// `view.shape[j] = shape[axes[j]]`. Every underlying axis must appear
+    /// exactly once. Pull and Push views use the same axis convention.
     @inlinable
     func transposed(axes: InlineArray<Rank, Int>) -> Pull<Rank, Failure, Element> {
         let resultShape = transposedShape(shape, axes: axes)
@@ -66,8 +68,10 @@ public extension Pull where Rank == 2 {
 public extension Push {
     /// Returns a lazy sink view with its axes permuted.
     ///
-    /// `axes[sourceAxis]` selects the destination axis represented by each
-    /// source axis. Every destination axis must appear exactly once.
+    /// `axes[j]` selects the underlying axis represented by view axis `j`:
+    /// `underlyingIndex[axes[j]] = viewIndex[j]` and
+    /// `view.shape[j] = shape[axes[j]]`. Every underlying axis must appear
+    /// exactly once. Pull and Push views use the same axis convention.
     @inlinable
     func transposed(axes: InlineArray<Rank, Int>) -> Push<Rank, Failure, Element> {
         let sourceShape = transposedShape(shape, axes: axes)
@@ -90,6 +94,9 @@ public extension Push where Rank == 2 {
 }
 
 /// Returns a lazy view of `source` with its axes permuted.
+///
+/// `axes[j]` selects the underlying axis represented by view axis `j`, as in
+/// ``Pull/transposed(axes:)``.
 @inlinable
 public func transpose<let Rank: Int, Failure: Error, Element>(
     _ source: Pull<Rank, Failure, Element>,
@@ -107,6 +114,9 @@ public func transpose<Failure: Error, Element>(
 }
 
 /// Returns a lazy view of `sink` with its axes permuted.
+///
+/// `axes[j]` selects the underlying axis represented by view axis `j`, as in
+/// ``Push/transposed(axes:)``.
 @inlinable
 public func transpose<let Rank: Int, Failure: Error, Element>(
     _ sink: Push<Rank, Failure, Element>,

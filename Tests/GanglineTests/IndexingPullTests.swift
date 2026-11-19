@@ -78,23 +78,29 @@ struct IndexingPullTests {
         #expect(Array(columns, using: .sequential()) == [0, 1, 2, 10, 11, 12])
     }
 
-    @Test func rankOneConcatUsesAxisZero() {
-        let result = concat(Pull(from: [1, 2]), Pull(from: [3, 4, 5]))
+    @Test(arguments: [([1, 2], [3, 4, 5]), ([], [3, 4]), ([1, 2], []), ([], [])])
+    func rankOneConcatUsesAxisZero(leading: [Int], trailing: [Int]) {
+        let result = concat(Pull(from: leading), Pull(from: trailing))
 
-        #expect(result.shape == Shape(5))
-        #expect(Array(result, using: .sequential()) == [1, 2, 3, 4, 5])
+        #expect(result.shape == Shape(leading.count + trailing.count))
+        #expect(Array(result, using: .sequential()) == leading + trailing)
     }
 
-    @Test func splitCreatesDisjointAxisViews() {
+    @Test(arguments: [0, 1, 3])
+    func splitCreatesDisjointAxisViews(position: Int) {
         let source = Pull(shape: Shape(2, 3)) {
             $0[0] * 10 + $0[1]
         }
-        let parts = source.split(along: 1, at: 1)
+        let parts = source.split(along: 1, at: position)
 
-        #expect(parts.lower.shape == Shape(2, 1))
-        #expect(parts.upper.shape == Shape(2, 2))
-        #expect(Array(parts.lower, using: .sequential()) == [0, 10])
-        #expect(Array(parts.upper, using: .sequential()) == [1, 2, 11, 12])
+        #expect(parts.lower.shape == Shape(2, position))
+        #expect(parts.upper.shape == Shape(2, 3 - position))
+        #expect(Array(parts.lower, using: .sequential()) == (0 ..< 2).flatMap { row in
+            (0 ..< position).map { row * 10 + $0 }
+        })
+        #expect(Array(parts.upper, using: .sequential()) == (0 ..< 2).flatMap { row in
+            (position ..< 3).map { row * 10 + $0 }
+        })
     }
 
     @Test func rankOneSplitUsesAxisZero() {

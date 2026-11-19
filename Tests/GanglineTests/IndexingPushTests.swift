@@ -48,7 +48,8 @@ struct IndexingPushTests {
         #expect(Array(buffer) == [0, 0, 7, 8, 9])
     }
 
-    @Test func splitCreatesDisjointAxisViews() {
+    @Test(arguments: [0, 1, 3])
+    func splitCreatesDisjointAxisViews(position: Int) {
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 6)
         buffer.initialize(repeating: 0)
         defer {
@@ -57,13 +58,15 @@ struct IndexingPushTests {
         }
 
         let destination = Push(shape: Shape(2, 3), into: buffer)
-        let parts = destination.split(along: 1, at: 1)
-        let lowerSource = Pull(shape: parts.lower.shape) { $0[0] * 10 + 10 }
-        let upperSource = Pull(shape: parts.upper.shape) { $0[0] * 2 + $0[1] + 1 }
+        let parts = destination.split(along: 1, at: position)
+        let lowerSource = Pull(shape: parts.lower.shape) { $0[0] * 10 + $0[1] }
+        let upperSource = Pull(shape: parts.upper.shape) { $0[0] * 10 + $0[1] + position }
         parts.lower.drain(from: lowerSource, using: .sequential())
         parts.upper.drain(from: upperSource, using: .sequential())
 
-        #expect(Array(buffer) == [10, 1, 2, 20, 3, 4])
+        #expect(parts.lower.shape == Shape(2, position))
+        #expect(parts.upper.shape == Shape(2, 3 - position))
+        #expect(Array(buffer) == [0, 1, 2, 10, 11, 12])
     }
 
     @Test func rankOneSplitUsesAxisZero() {
@@ -103,9 +106,10 @@ struct IndexingPushTests {
         #expect(Array(trailing) == [1, 2, 11, 12])
     }
 
-    @Test func rankOnePushConcatUsesAxisZero() {
-        let first = UnsafeMutableBufferPointer<Int>.allocate(capacity: 2)
-        let second = UnsafeMutableBufferPointer<Int>.allocate(capacity: 3)
+    @Test(arguments: [(2, 3), (0, 3), (2, 0), (0, 0)])
+    func rankOnePushConcatUsesAxisZero(firstCount: Int, secondCount: Int) {
+        let first = UnsafeMutableBufferPointer<Int>.allocate(capacity: firstCount)
+        let second = UnsafeMutableBufferPointer<Int>.allocate(capacity: secondCount)
         first.initialize(repeating: 0)
         second.initialize(repeating: 0)
         defer {
@@ -116,10 +120,10 @@ struct IndexingPushTests {
         }
 
         let sink = concat(Push(into: first), Push(into: second))
-        sink.drain(from: Pull(from: [1, 2, 3, 4, 5]), using: .sequential())
+        sink.drain(from: Pull(shape: sink.shape) { $0[0] + 1 }, using: .sequential())
 
-        #expect(Array(first) == [1, 2])
-        #expect(Array(second) == [3, 4, 5])
+        #expect(Array(first) == Array(0 ..< firstCount).map { $0 + 1 })
+        #expect(Array(second) == Array(firstCount ..< firstCount + secondCount).map { $0 + 1 })
     }
 
     @Test func shiftedAndSplitValidateTheirRegions() async {

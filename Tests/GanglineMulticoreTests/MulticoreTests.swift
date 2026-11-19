@@ -20,10 +20,6 @@ import GanglineTestKit
 import Synchronization
 import Testing
 
-private enum MulticoreBodyFailure: Error, Equatable, Sendable {
-    case stopped(Int)
-}
-
 @Suite("Multicore backend")
 struct MulticoreTests {
     @Test(
@@ -133,21 +129,6 @@ struct MulticoreTests {
         }
     }
 
-    @Test func classifiesTypedBodyFailures() async {
-        await #expect(
-            throws: MulticoreBodyFailure.stopped(17)
-        ) {
-            try await Par<MulticoreBodyFailure>.parallelFor(
-                Shape(64),
-                with: MulticoreContext(maximumTaskCount: 4)
-            ) { (index: Index<1>) throws(MulticoreBodyFailure) in
-                if index[0] == 17 {
-                    throw .stopped(index[0])
-                }
-            }
-        }
-    }
-
     @Test func drivesFusedPullIndexPipeline() async {
         let base = Pull(shape: Shape(1, 4)) { index in
             index[1] + 1
@@ -163,7 +144,8 @@ struct MulticoreTests {
             index[0] * 100 + index[1] * 10 + value
         }
 
-        let expected = Array(source, using: .sequential())
+        let expected = [1, 11, 21, 32, 42, 52, 103, 113, 123, 134, 144, 154]
+        #expect(Array(source, using: .sequential()) == expected)
         let actual = await Array(
             source,
             using: .parallel(),
@@ -219,19 +201,5 @@ struct MulticoreTests {
         #expect(Array(squares) == expected.map { $0 * $0 })
         #expect(Array(indexedValues) == expected.enumerated().map { $0.element + $0.offset })
         #expect(Array(scatteredValues) == Array(expected.reversed()))
-    }
-
-    @Test func materializesNontrivialElementsConcurrently() async {
-        let source = Pull(shape: Shape(64)) { index in
-            "value \(index[0])"
-        }
-
-        let values = await Array(
-            source,
-            using: .parallel(),
-            with: MulticoreContext(maximumTaskCount: 8)
-        )
-
-        #expect(values == (0 ..< 64).map { "value \($0)" })
     }
 }

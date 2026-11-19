@@ -14,7 +14,6 @@
 
 import Gangline
 import GanglineSequential
-import GanglineTestKit
 import Testing
 
 private enum EffectBodyFailure: Error, Equatable { case rejected }
@@ -134,15 +133,6 @@ struct BackendEffectsTests {
         source.drain(into: buffer, using: .sequential())
         Push(shape: source.shape, into: buffer).drain(from: source, using: .sequential())
         #expect(Array(buffer) == Array(0 ..< 8))
-    }
-
-    @Test func synchronousTreeReduction() {
-        let source = Pull(from: [1, 2, 3, 4, 5])
-        let scratch = TestStorage(repeating: 0, count: treeReductionScratchCount(5))
-        let output = TestStorage(repeating: 0, count: 1)
-        source.reduceTree(0, +, into: output.view(shape: Shape()).sink,
-                          scratch: scratch.view(shape: Shape(scratch.count)), using: .sequential())
-        #expect(output[0] == 15)
     }
 
     @Test func contextualSyncSelectionInsideAsyncScope() async {

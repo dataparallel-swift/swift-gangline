@@ -603,24 +603,6 @@ struct ReductionTests {
         #expect(output[0] == 28)
     }
 
-    @Test func preservesBackendFailureBetweenPasses() async {
-        let source = Pull(from: Array(1 ... 8))
-        let context = ReductionLaunchState(failAt: 2)
-
-        await #expect(
-            throws: ReductionBackendFailure.launch(2)
-        ) {
-            let _: Int = try await reduceWithTestStorage(
-                source,
-                identity: 0,
-                using: .failing(),
-                with: context,
-                +
-            )
-        }
-        #expect(context.launches.load(ordering: .relaxed) == 2)
-    }
-
     @Test func preservesScalarSinkFailure() {
         let output = Push<0, ReductionFailure, Int>(shape: Shape()) { _, _ throws(ReductionFailure) in
             throw .output

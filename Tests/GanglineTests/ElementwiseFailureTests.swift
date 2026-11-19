@@ -36,6 +36,35 @@ private enum UnifiedFailure: Error, Equatable, Sendable {
 
 @Suite("Element-wise typed failures")
 struct ElementwiseFailureTests {
+    @Test(arguments: [(2, 0), (2, 1), (3, 0), (3, 1), (3, 2)])
+    func zipSkipsSourcesAndMapAfterFailure(arity: Int, failingSource: Int) {
+        let events = Mutex<[Int]>([])
+        func source(_ ordinal: Int) -> Pull<1, ElementwiseFailure, Int> {
+            Pull(shape: Shape(1)) { _ throws(ElementwiseFailure) in
+                events.withLock { $0.append(ordinal) }
+                if ordinal == failingSource {
+                    throw .rejected(ordinal)
+                }
+                return ordinal
+            }
+        }
+        let zipped: Pull<1, ElementwiseFailure, Int> = arity == 2
+            ? zip(source(0), source(1)).map { values throws(ElementwiseFailure) in
+                events.withLock { $0.append(3) }
+                return values.0 + values.1
+            }
+            : zip(source(0), source(1), source(2)).map {
+                (values: (Int, Int, Int)) throws(ElementwiseFailure) in
+                events.withLock { $0.append(3) }
+                return values.0 + values.1 + values.2
+            }
+
+        #expect(throws: ElementwiseFailure.rejected(failingSource)) {
+            try zipped.produce(at: Index(0))
+        }
+        #expect(events.withLock { $0 } == Array(0 ... failingSource))
+    }
+
     @Test func pullMapErrorTransformsTypedFailure() {
         let source = Pull<1, SourceMappingFailure, Int>(shape: Shape(3)) {
             (index: Index<1>) throws(SourceMappingFailure) -> Int in

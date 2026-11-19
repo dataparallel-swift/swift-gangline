@@ -13,8 +13,8 @@
 // limitations under the License.
 
 import Gangline
+import GanglineMulticore
 import GanglineSequential
-import GanglineTestKit
 import Synchronization
 import Testing
 
@@ -400,14 +400,16 @@ struct ArrayTests {
         #expect(lifetime.destructions.load(ordering: .relaxed) == 2)
     }
 
-    @Test func concurrentInitMovesAndDestroysEveryNontrivialElementExactlyOnce() async {
-        let count = 64
+    @Test(arguments: [0, 1, 2, 67], [1, 3, 8])
+    func concurrentInitMovesAndDestroysEveryNontrivialElementExactlyOnce(count: Int, tasks: Int) async {
         let lifetime = LifetimeState()
         let source = Pull(shape: Shape(count)) { index in
             TrackedElement(index[0], lifetime: lifetime)
         }
 
-        var values: [TrackedElement]? = await Array(source, using: ReferenceTaskGroupBackend())
+        var values: [TrackedElement]? = await Array(
+            source, using: .parallel(), with: MulticoreContext(maximumTaskCount: tasks)
+        )
 
         #expect(values?.map(\.value) == Array(0 ..< count))
         withExtendedLifetime(values) {
@@ -418,9 +420,12 @@ struct ArrayTests {
         #expect(lifetime.destructions.load(ordering: .relaxed) == count)
     }
 
-    @Test func concurrentInitCleansUpEveryElementCreatedBeforeBodyFailure() async {
-        let count = 64
-        let stoppedAt = 17
+    @Test(arguments: [1, 3, 8])
+    func concurrentInitCleansUpEveryElementCreatedBeforeBodyFailure(tasks: Int) async {
+        let count = 67
+        // Failure is inside the first chunk, leaving both initialized and
+        // untouched slots there. Other chunks must finish before cleanup.
+        let stoppedAt = 3
         let lifetime = LifetimeState()
         let source = Pull<1, SourceFailure, TrackedElement>(shape: Shape(count)) {
             (index: Index<1>) throws(SourceFailure) -> TrackedElement in
@@ -431,11 +436,14 @@ struct ArrayTests {
         }
 
         await #expect(throws: SourceFailure.stopped(stoppedAt)) {
-            let _: [TrackedElement] = try await Array(source, using: ReferenceTaskGroupBackend())
+            let _: [TrackedElement] = try await Array(
+                source, using: .parallel(), with: MulticoreContext(maximumTaskCount: tasks)
+            )
         }
 
         let constructions = lifetime.constructions.load(ordering: .relaxed)
-        #expect(constructions == count - 1)
+        let firstChunkCount = count / tasks + (count % tasks > 0 ? 1 : 0)
+        #expect(constructions == stoppedAt + count - firstChunkCount)
         #expect(lifetime.destructions.load(ordering: .relaxed) == constructions)
     }
 

@@ -18,6 +18,21 @@ import Testing
 
 @Suite("Reverse")
 struct ReverseTests {
+    @Test(arguments: [Shape(0, 3), Shape(2, 0)], [0, 1])
+    func emptyViewsNeverEvaluateBodies(shape: Shape<2>, axis: Int) {
+        let source = Pull(shape: shape) { _ -> Int in
+            Issue.record("empty source was evaluated")
+            return 0
+        }
+        let sink = Push(shape: shape) { (_: Index<2>, _: Int) in
+            Issue.record("empty sink was evaluated")
+        }
+        let reversed = source.reversed(along: axis)
+        #expect(reversed.shape == shape)
+        #expect(Array(reversed, using: .sequential()).isEmpty)
+        sink.reversed(along: axis).drain(from: source, using: .sequential())
+    }
+
     @Test func pullReversesOneSelectedAxis() {
         let source = Pull(shape: Shape(2, 3)) {
             $0[0] * 10 + $0[1]

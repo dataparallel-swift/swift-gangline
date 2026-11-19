@@ -14,6 +14,7 @@
 
 import GanglineCore
 import GanglineTestKit
+import Synchronization
 import Testing
 
 private enum SourceFailure: Error, Equatable, Sendable {
@@ -70,6 +71,58 @@ private extension AsynchronousBackend {
 
 @Suite("Typed failure ergonomics")
 struct TypedFailureTests {
+    @Test func pushDrainExposesOnlyBackendFailureForNonthrowingBody() async {
+        let consumed = Mutex(false)
+        let source = Pull(shape: Shape(1)) { _ in 42 }
+        let sink = Push(shape: source.shape) { (_: Index<1>, _: Int) in
+            consumed.withLock { $0 = true }
+        }
+        let run: () async throws(TestLaunchFailure) -> Void = {
+            try await sink.drain(from: source, using: .failing())
+        }
+        await #expect(throws: TestLaunchFailure.unavailable) { try await run() }
+        #expect(!consumed.withLock { $0 })
+    }
+
+    @Test(arguments: [false, true])
+    func pushDrainReportsSourceOrSinkBodyFailure(sourceFails: Bool) {
+        let consumed = Mutex<[Int]>([])
+        let source = Pull<1, SourceFailure, Int>(shape: Shape(3)) { index throws(SourceFailure) in
+            if sourceFails, index[0] == 1 {
+                throw .stopped(1)
+            }
+            return index[0]
+        }
+        let sink = Push<1, SourceFailure, Int>(shape: source.shape) { _, value throws(SourceFailure) in
+            if !sourceFails, value == 1 {
+                throw .stopped(1)
+            }
+            consumed.withLock { $0.append(value) }
+        }
+        // The narrow signature pins policy simplification at compile time.
+        let run: () throws(SourceFailure) -> Void = {
+            try sink.drain(from: source, using: TestBackend())
+        }
+        #expect(throws: SourceFailure.stopped(1)) { try run() }
+        #expect(consumed.withLock { $0 } == [0])
+    }
+
+    @Test(arguments: [false, true])
+    func pushDrainPreservesBothFailureOrigins(failLaunch: Bool) async {
+        let sink = Push<1, SourceFailure, Int>(shape: Shape(1)) { _, _ throws(SourceFailure) in
+            throw .stopped(0)
+        }
+        let source = Pull<1, SourceFailure, Int>(shape: sink.shape) { _ in 42 }
+        let run: () async throws(ExecutionError<SourceFailure, TestLaunchFailure>) -> Void = {
+            try await sink.drain(
+                from: source, using: FallibleTestBackend(), with: FailingContext(shouldFail: failLaunch)
+            )
+        }
+        let expected: ExecutionError<SourceFailure, TestLaunchFailure> = failLaunch
+            ? .backend(.unavailable) : .body(.stopped(0))
+        await #expect(throws: expected) { try await run() }
+    }
+
     @Test func nonthrowingPullConstructorsInferNever() {
         func acceptsRank1Never(_ pull: Pull<1, Never, Int>) -> Int {
             pull.shape.size

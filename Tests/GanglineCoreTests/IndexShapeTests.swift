@@ -39,6 +39,8 @@ struct IndexShapeTests {
         #expect(inferred.description == "Index<3>([2, 4, 6])")
         #expect(Index([]).description == "Index<0>([])")
         #expect(Shape(inferred) == Shape(2, 4, 6))
+        let generated = Index<3> { dimension in dimension * 10 }
+        #expect(generated == Index(0, 10, 20))
     }
 
     @Test func wrapperRetainsInlineLayout() {
@@ -102,18 +104,6 @@ struct IndexShapeTests {
                 return axis
             }
         }
-    }
-
-    @Test func indexStoresFixedRankCoordinates() {
-        let index: Index<3> = Index([2, 4, 6])
-        #expect(index[0] == 2)
-        #expect(index[1] == 4)
-        #expect(index[2] == 6)
-
-        let generated = Index<3> { dimension in dimension * 10 }
-        #expect(generated[0] == 0)
-        #expect(generated[1] == 10)
-        #expect(generated[2] == 20)
     }
 
     @Test func rankZeroIndexAndShapeRepresentScalar() {

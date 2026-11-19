@@ -22,6 +22,28 @@ private enum IndexingFailure: Error, Equatable, Sendable {
 
 @Suite("Indexing typed failures")
 struct IndexingFailureTests {
+    @Test(arguments: [false, true])
+    func composedViewsPreserveBranchFailureAndCoordinates(upper: Bool) {
+        let source = Pull<2, IndexingFailure, Int>(shape: Shape(2, 3)) { index throws(IndexingFailure) in
+            throw .rejected(index[0] * 10 + index[1])
+        }
+        let sink = Push<2, IndexingFailure, Int>(shape: source.shape) { index, _ throws(IndexingFailure) in
+            throw .rejected(index[0] * 10 + index[1])
+        }
+        let sources = source.split(along: 1, at: 1)
+        let sinks = sink.split(along: 1, at: 1)
+        let joinedSource = concat(sources.lower, sources.upper, along: 1)
+            .transposed().reversed(along: 0)
+        let joinedSink = concat(sinks.lower, sinks.upper, along: 1)
+            .transposed().reversed(along: 0)
+        // (row, column) in the transformed [3, 2] view maps to
+        // (column, 2 - row) in the original [2, 3] domain.
+        let coordinate = Index(upper ? 0 : 2, 1)
+        let expected = IndexingFailure.rejected(upper ? 12 : 10)
+        #expect(throws: expected) { try joinedSource.produce(at: coordinate) }
+        #expect(throws: expected) { try joinedSink.consume(0, at: coordinate) }
+    }
+
     @Test func gatherIndexMappingMayThrowSharedFailure() {
         let source = Pull(from: [10, 20, 30])
             .setFailureType(to: IndexingFailure.self)

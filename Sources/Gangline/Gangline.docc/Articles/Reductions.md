@@ -72,6 +72,62 @@ let totals: Pull<3, Never, Double> = rankFourSource.reduce(along: 2, 0, +)
 The general form checks at construction that result rank equals source rank
 minus one. Result shapes follow the normal `Shape` size constraints.
 
+### Ordered Segmented Fold
+
+`Pull.reduce(along:segments:_:_:)` folds half-open ranges along an axis. Unlike
+the full-axis fold, it preserves rank: the selected extent becomes the number
+of segments. All lines along the selected axis share the same descriptor, and
+the default axis is again the last logical axis. A matrix with shape `(m, n)`
+and `s` column segments produces shape `(m, s)`.
+
+Construct a ``Segments`` descriptor with `.offsets(...)` for adjacent CSR
+boundaries or `.ranges(...)` for independent ranges. Both accept rank-one
+Pulls; use `Pull(from:)` to adapt collections or borrowed buffers first.
+Offsets need at least one boundary;
+one boundary describes zero segments, and repeated boundaries describe empties.
+Independent ranges may overlap, leave gaps, or be reordered. Neither form
+requires full coverage of the selected axis.
+
+@Snippet(path: "SegmentedReduction", slice: "example")
+
+Each output first produces its range and then performs an ordered left fold,
+starting with the initial result exactly once. Empty segments yield that value
+without producing any source elements or invoking the combiner. Zero segments
+or an empty retained axis yield no outputs. Repeated output production repeats
+metadata reads and the fold; it does not cache intermediate values. Different
+outputs may execute concurrently, but a single segment remains sequential.
+
+Metadata, source and combiner share a typed failure channel. The first metadata
+failure stops before any source reads for that output; subsequent source or
+combiner failure stops its fold. Adapt failures on the metadata Pull before
+constructing a descriptor, using `setFailureType(to:)` or `mapError(_:)`.
+For an existing descriptor, adapt its public `ranges` source and wrap it again
+with `.ranges(...)`. Segments adds no separate source-adaptation API.
+
+#### Unchecked Metadata And Ownership
+
+Every range must satisfy `0 <= lowerBound <= upperBound <= axisExtent`. Offsets
+must be nondecreasing. These are caller obligations: descriptor construction
+does not traverse the metadata, and the fold adds no segment-bounds checks.
+The supplied source and Swift range construction may still perform their own
+checks. Invalid metadata can lead to invalid memory access, not a typed failure.
+Axis/rank and structural shape checks still occur at construction.
+
+The descriptor contains a range Pull and inherits its ownership; it allocates
+no metadata array. Pull's collection adapters retain the collection value, so Array
+inputs share copy-on-write storage rather than eagerly copying it. Borrowed
+buffer sources retain no owner: keep their initialized storage alive whenever
+the pipeline can be evaluated. Keep metadata consistent throughout each
+execution and prevent conflicting accesses under concurrent evaluation.
+Borrowed metadata can change between completed executions while its fixed shape
+and range obligations remain satisfied.
+
+Overlapping ranges are safe as reads when the underlying source supports those
+reads. The transpose of segmented sum then adds cotangent contributions from
+all containing segments; simple one-value-per-input expansion applies only to
+a partition. This fold does not provide accumulation or synchronization for
+such a reverse operation.
+
 ### Whole-Source Tree Reduction
 
 `reduceAll(..., strategy: .tree, using: ...)` is an explicit-sink terminal.

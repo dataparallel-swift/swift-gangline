@@ -144,3 +144,22 @@ public func visibleVolumeAxisReduction(_ output: UnsafeMutableBufferPointer<Doub
     let source = Pull(shape: Shape(planes, rows, columns)) { Double($0[0] + $0[1] + $0[2]) }
     source.reduce(along: 0, 3.0, +).map { $0 * 0.5 + 1 }.drain(into: output, using: .sequential())
 }
+
+public func visibleSegmentOffsetsReduction(
+    _ output: UnsafeMutableBufferPointer<Double>, offsets: UnsafeBufferPointer<Int>, rows: Int, columns: Int
+) {
+    let source = Pull(shape: Shape(rows, columns)) { Double($0[0] * 3 + $0[1]) }
+    source.reduce(segments: .offsets(Pull(from: offsets)), 3.0, +)
+        .map { $0 * 0.5 + 1 }.drain(into: output, using: .sequential())
+}
+
+public func visibleSegmentRangesReduction(
+    _ output: UnsafeMutableBufferPointer<Double>, rows: Int, columns: Int, segmentCount: Int
+) {
+    let ranges = Pull(shape: Shape(segmentCount)) { index in
+        index[0] * rows / segmentCount ..< (index[0] + 1) * rows / segmentCount
+    }
+    let source = Pull(shape: Shape(rows, columns)) { Double($0[0] * 3 + $0[1]) }
+    source.reduce(along: 0, segments: .ranges(ranges), 3.0, +)
+        .map { $0 * 0.5 + 1 }.drain(into: output, using: .sequential())
+}

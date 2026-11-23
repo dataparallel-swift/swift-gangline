@@ -83,6 +83,11 @@ that dimension. It defaults to the last logical axis and returns a lazy `Pull`;
 later element transformations and routing can still fuse with its final value.
 See <doc:Reductions> for ordering, empty axes and result-rank inference.
 
+`source.reduce(along:segments:_:_:)` instead folds the ranges of a ``Segments``
+descriptor. It preserves rank, replacing that axis extent with the segment
+count. Each segment is an ordered fold; metadata contents are caller-validated
+and no intermediate storage or internal backend launch is introduced.
+
 ### Choose Member or Free-Function Syntax
 
 Unary views and adapters with one obvious subject are members. For example,
@@ -109,6 +114,7 @@ fan-out.
 - ``fill(shape:repeating:)``
 - ``indices(shape:)``
 - ``discard(shape:as:)``
+- ``Segments``
 
 ### Pointwise Sources
 

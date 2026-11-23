@@ -1397,6 +1397,7 @@ private func makeBenchmarks(configuration: Configuration) -> [Benchmark] {
         ),
         taskCount: processorCount
     ))
+    benchmarks.append(contentsOf: makeSegmentedReductionBenchmarks(count: configuration.rank1Count, taskCount: processorCount))
     return benchmarks
 }
 

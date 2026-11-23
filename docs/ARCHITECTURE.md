@@ -70,6 +70,21 @@ capabilities belong to the concrete storage owner, not a second allocation
 implementation maintained by Gangline. No allocator protocol is needed to
 express the current collective's requirements.
 
+## Segment descriptors and lazy folds
+
+Segment metadata follows the same endpoint decomposition. Segments stores one
+rank-one Pull of half-open ranges; its CSR adapter lazily reads adjacent offsets
+rather than allocating a converted range buffer. Retention or borrowing comes
+from that Pull, not an additional owner or descriptor tag. The descriptor lives
+beside the collectives that consume it and exposes only the range source and
+Pull-based offsets/ranges factories. Collection and failure adaptation belong
+to Pull, not a parallel API on the descriptor. The ordered segmented
+fold replaces one axis extent with the segment count and keeps a local coordinate
+and accumulator per output. It introduces no intermediate element storage,
+internal launch or descriptor-validation pass. Public ordering, range validity,
+failure and metadata-lifetime contracts are in
+[Reductions](../Sources/Gangline/Gangline.docc/Articles/Reductions.md#ordered-segmented-fold).
+
 ## Materialization and reusable storage
 
 Construction and initialized mutation are different roles. Materialization

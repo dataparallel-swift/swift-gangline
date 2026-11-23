@@ -65,6 +65,15 @@ matched-task-count Par controls. Input and output buffers are preallocated;
 a final mapped value is written directly to each output. See the
 [axis-fold methodology and results](../docs/AXIS-REDUCTION-BENCHMARKS.md).
 
+`--filter "segmented reduce /"` compares the lazy ordered segmented fold with
+matching direct-buffer loops, using 128 balanced segments or 127 singleton
+segments followed by one long segment. Seq and TaskGroup controls reuse input,
+offset and output buffers, preserve grouping, and validate every output.
+Times are normalized by total input elements, not segment count. Par distributes
+output segments, so the skewed case deliberately exposes the lack of parallelism
+within one segment. Metadata/output allocation is outside kernel timing; task
+runtime allocations are not excluded. Run `--samples 31` for a longer sample.
+
 `--filter "reduction serial"` compares Seq chunk/tree terminals with exact-grouping
 raw-buffer controls and reused initialized scratch. These sources are statically
 visible at the terminal. Keep that distinct from runtime-selected stored Pulls

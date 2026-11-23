@@ -20,7 +20,7 @@ a pipeline.
 @Snippet(path: "GettingStarted", slice: "example")
 
 > Important: Gangline is under active development. Lazy combinators, ordered axis
-> folds, and whole-source tree and chunk reductions are in place. Further
+> and segmented folds, and whole-source tree and chunk reductions are in place. Further
 > collectives and compiler-lowered accelerator backends remain future work.
 
 ## Topics
@@ -38,4 +38,5 @@ a pipeline.
 - <doc:TerminalStorage>
 - <doc:Reductions>
 - ``MutableStorageView``
+- ``Segments``
 - ``ReduceAllStrategy``

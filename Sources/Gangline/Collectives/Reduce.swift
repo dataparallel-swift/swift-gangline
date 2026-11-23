@@ -72,6 +72,50 @@ public extension Pull {
             return result
         }
     }
+
+    /// Lazily folds each segment along an axis, in increasing coordinate order.
+    ///
+    /// The result preserves rank, replacing the selected extent with the segment
+    /// count. All lines along `axis` share the descriptor. Each output starts
+    /// with `initialResult`; an empty range produces it without evaluating the
+    /// source or combiner. Neither associativity nor an identity is required.
+    ///
+    /// Rank must be positive and `axis` must be in `0..<Rank`; the default is
+    /// the last logical axis. Every segment must satisfy
+    /// `0 <= lowerBound <= upperBound <= shape.extent[axis]`. Segment bounds
+    /// are a caller obligation: this operation does not validate them. Gaps,
+    /// overlaps and reordered segments are permitted.
+    ///
+    /// Construction evaluates no metadata, source elements or combinations.
+    /// Each output first produces its range, then folds that range. Repeated
+    /// production repeats this work, stopping at the first typed failure.
+    /// Different outputs may execute concurrently, but each fold stays ordered.
+    /// No intermediate element storage or internal backend launch is required.
+    /// See <doc:Reductions> for metadata ownership and composition.
+    @inlinable
+    @inline(__always)
+    func reduce<Result: Sendable>(
+        along axis: Int = Rank - 1,
+        segments: Segments<Failure>,
+        _ initialResult: Result,
+        _ combining: @Sendable @escaping (Result, Element) throws(Failure) -> Result
+    ) -> Pull<Rank, Failure, Result> {
+        precondition(Rank > 0, "reduce(along:segments:_:_:) requires a source with positive rank")
+        precondition(axis >= 0 && axis < Rank, "reduce(along:segments:_:_:) requires axis in 0..<\(Rank); received \(axis)")
+
+        var extent = shape.extent
+        extent[axis] = segments.ranges.shape.size
+        return Pull<Rank, Failure, Result>(shape: Shape(extent)) { resultIndex throws(Failure) in
+            let range = try segments.ranges.produce(at: Index(resultIndex[axis]))
+            var sourceIndex = resultIndex
+            var result = initialResult
+            for coordinate in range {
+                sourceIndex[axis] = coordinate
+                result = try combining(result, produce(at: sourceIndex))
+            }
+            return result
+        }
+    }
 }
 
 public extension Pull where Rank == 1 {

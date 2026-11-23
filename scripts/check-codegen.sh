@@ -117,6 +117,8 @@ SYNC_CHUNKS_IR="$(extract_mangled_function visibleSynchronousChunkReduction)"
 SYNC_TREE_IR="$(extract_mangled_function visibleSynchronousTreeReduction)"
 AXIS_MATRIX_IR="$(extract_mangled_function visibleMatrixAxisReduction)"
 AXIS_VOLUME_IR="$(extract_mangled_function visibleVolumeAxisReduction)"
+SEGMENT_OFFSETS_IR="$(extract_mangled_function visibleSegmentOffsetsReduction)"
+SEGMENT_RANGES_IR="$(extract_mangled_function visibleSegmentRangesReduction)"
 ROUTING_IR="$(extract_mangled_function visibleSynchronousRouting)"
 VALUE_SCATTER_IR="$(extract_mangled_function visibleSynchronousValueScatter)"
 BROADCAST_IR="$(extract_mangled_function visibleSynchronousBroadcast)"
@@ -215,10 +217,10 @@ for reduction in "${SYNC_CHUNKS_IR}" "${SYNC_TREE_IR}"; do
   fi
 done
 
-for reduction in "${AXIS_MATRIX_IR}" "${AXIS_VOLUME_IR}"; do
-  [[ -n "${reduction}" ]] || fail "axis reduction probe marker is missing"
+for reduction in "${AXIS_MATRIX_IR}" "${AXIS_VOLUME_IR}" "${SEGMENT_OFFSETS_IR}" "${SEGMENT_RANGES_IR}"; do
+  [[ -n "${reduction}" ]] || fail "axis/segmented reduction probe marker is missing"
   if grep -Eq 'call [^@]* %[[:alnum:]_.]+\(|swift_allocObject|swift_slowAlloc|swift_retain|swift_release' <<<"${reduction}"; then
-    fail "axis reduction retained indirect calls, closure allocation or ownership overhead"
+    fail "axis/segmented reduction retained indirect calls, closure allocation or ownership overhead"
   fi
   additions="$(grep -Ec 'fadd double|call .*llvm\.vector\.reduce\.fadd' <<<"${reduction}" || true)"
   [[ "${additions}" -ge 2 ]] || fail "axis reduction did not expose both its ordered fold and final map"
@@ -242,6 +244,7 @@ printf '  synchronous terminal: visible output loop, no indirect calls or closur
 printf '  synchronous Array: %s\n' "${ARRAY_NOTE}"
 printf '  synchronous reductions: %s\n' "${REDUCTION_NOTE}"
 printf '  lazy axis reductions: visible rank-two/three folds and mapped writes, no closure overhead\n'
+printf '  lazy segmented reductions: offset/range adapters fused into ordered folds, no closure overhead\n'
 printf '  index routing: slice/split/concat/shifted/broadcast/value-scatter drains, no closure overhead\n'
 printf '  opaque pointwise pipeline: %s indirect call(s), reported only\n' "${OPAQUE_INDIRECT_CALLS}"
 printf '  optimized IR: %s\n' "${IR_PATH}"

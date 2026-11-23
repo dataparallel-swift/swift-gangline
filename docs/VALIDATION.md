@@ -211,6 +211,8 @@ through three, and whole-module rank-two/three coordinate and transpose/reverse
 pipeline fusion via the nested `check-index-codegen.sh` gate. Rank-two/three lazy
 axis-fold probes additionally require the
 ordered fold and mapped final write to remain visible without closure overhead.
+Segmented-fold probes impose the same gate on borrowed-offset and computed-range
+adapters, covering both the default last axis and an explicit outer axis.
 Synchronous routing probes require slice/split/concat/shifted, value-directed
 scatter and broadcast pipelines to expose their output writes without indirect
 calls, closure allocation or ownership overhead.

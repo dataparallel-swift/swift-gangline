@@ -54,3 +54,5 @@ source.reduceAll(0, +, into: output, scratch: scratch, strategy: .tree, using: .
 precondition(storage[0] == 252)
 source.reduceAll(10, +, into: output, scratch: scratch, strategy: .tree, using: .sequential())
 precondition(storage[0] == 262)
+
+checkSixSourceProductionComposition()

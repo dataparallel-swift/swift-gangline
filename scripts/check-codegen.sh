@@ -112,6 +112,15 @@ VISIBLE_PIPELINE_IR="$(
 )"
 OPAQUE_PIPELINE_IR="$(extract_function gangline_codegen_opaque_pipeline)"
 SYNC_TERMINAL_IR="$(extract_mangled_function visibleSynchronousTerminaly)"
+ZIP_FOUR_IR="$(extract_mangled_function visibleZipFour)"
+ZIP_FIVE_IR="$(extract_mangled_function visibleZipFive)"
+ZIP_SIX_IR="$(extract_mangled_function visibleZipSix)"
+CONTRAZIP_FOUR_IR="$(extract_mangled_function visibleContrazipFour)"
+CONTRAZIP_FIVE_IR="$(extract_mangled_function visibleContrazipFive)"
+CONTRAZIP_SIX_IR="$(extract_mangled_function visibleContrazipSix)"
+CONTRAMAP_FOUR_IR="$(extract_mangled_function visibleContramapFour)"
+CONTRAMAP_FIVE_IR="$(extract_mangled_function visibleContramapFive)"
+CONTRAMAP_SIX_IR="$(extract_mangled_function visibleContramapSix)"
 SYNC_ARRAY_IR="$(extract_mangled_function visibleSynchronousArrayy)"
 SYNC_CHUNKS_IR="$(extract_mangled_function visibleSynchronousChunkReduction)"
 SYNC_TREE_IR="$(extract_mangled_function visibleSynchronousTreeReduction)"
@@ -172,6 +181,41 @@ if grep -Eq 'llvm\.memcpy|swift_allocObject|swift_retain|swift_release' <<<"${VI
 fi
 
 OPAQUE_INDIRECT_CALLS="$(grep -Ec 'call [^@]* %[[:alnum:]_.]+\(' <<<"${OPAQUE_PIPELINE_IR}" || true)"
+
+for zipped in "${ZIP_FOUR_IR}" "${ZIP_FIVE_IR}" "${ZIP_SIX_IR}"; do
+  [[ -n "${zipped}" ]] || fail "wide zip probe marker is missing"
+  if grep -Eq 'call [^@]* %[[:alnum:]_.]+\(|alloca|llvm\.memcpy|llvm\.memmove|swift_allocObject|swift_slowAlloc|swift_retain|swift_release' <<<"${zipped}"; then
+    fail "wide zip retained indirect calls, intermediate storage or closure ownership overhead"
+  fi
+  grep -Eq 'fadd (double|<[0-9]+ x double>)' <<<"${zipped}" || fail "wide zip did not expose its mapped addition"
+  grep -Eq 'fmul (double|<[0-9]+ x double>)' <<<"${zipped}" || fail "wide zip did not expose its mapped multiplication"
+  grep -Eq 'store (double|<[0-9]+ x double>)' <<<"${zipped}" || fail "wide zip did not expose its output write"
+done
+
+for mapped in "${CONTRAMAP_FOUR_IR}" "${CONTRAMAP_FIVE_IR}" "${CONTRAMAP_SIX_IR}"; do
+  [[ -n "${mapped}" ]] || fail "wide contramap probe marker is missing"
+  if grep -Eq 'call [^@]* %[[:alnum:]_.]+\(|alloca|llvm\.memcpy|llvm\.memmove|swift_allocObject|swift_slowAlloc|swift_retain|swift_release' <<<"${mapped}"; then
+    fail "wide contramap retained indirect calls, intermediate storage or closure ownership overhead"
+  fi
+  grep -Eq 'fadd (double|<[0-9]+ x double>)' <<<"${mapped}" || fail "wide contramap did not expose its addition"
+  grep -Eq 'fmul (double|<[0-9]+ x double>)' <<<"${mapped}" || fail "wide contramap did not expose its multiplication"
+  grep -Eq 'store (double|<[0-9]+ x double>)' <<<"${mapped}" || fail "wide contramap did not expose its output write"
+done
+
+for arity in 4 5 6; do
+  case "${arity}" in
+    4) zipped="${CONTRAZIP_FOUR_IR}" ;;
+    5) zipped="${CONTRAZIP_FIVE_IR}" ;;
+    6) zipped="${CONTRAZIP_SIX_IR}" ;;
+  esac
+  [[ -n "${zipped}" ]] || fail "wide contrazip probe marker is missing"
+  if grep -Eq 'call [^@]* %[[:alnum:]_.]+\(|alloca|llvm\.memcpy|llvm\.memmove|swift_allocObject|swift_slowAlloc|swift_retain|swift_release' <<<"${zipped}"; then
+    fail "wide contrazip retained indirect calls, intermediate storage or closure ownership overhead"
+  fi
+  stores="$(grep -Ec 'store (double|<[0-9]+ x double>)' <<<"${zipped}" || true)"
+  [[ "${stores}" -ge "${arity}" ]] || fail "wide contrazip did not expose every component write"
+  grep -Eq 'fmul (double|<[0-9]+ x double>)' <<<"${zipped}" || fail "wide contrazip did not expose its component arithmetic"
+done
 
 if grep -Eq 'call [^@]* %[[:alnum:]_.]+\(|swift_allocObject|swift_retain|swift_release' <<<"${SYNC_TERMINAL_IR}"; then
   fail "the synchronous terminal retained an indirect call or closure ownership overhead"
@@ -240,6 +284,8 @@ printf 'codegen checks passed\n'
 printf '  Index<2>: scalarized in visible and opaque cross-module calls\n'
 printf '  Index ranks zero/one/three: erased or scalar opaque-call arguments, no aggregate storage\n'
 printf '  visible pointwise pipeline: no indirect calls or closure allocation\n'
+printf '  zip arities four through six: mapped writes, no intermediate storage or closure overhead\n'
+printf '  contrazip/contramap arities four through six: component writes/auxiliary reads fused, no intermediate storage or closure overhead\n'
 printf '  synchronous terminal: visible output loop, no indirect calls or closure ownership overhead\n'
 printf '  synchronous Array: %s\n' "${ARRAY_NOTE}"
 printf '  synchronous reductions: %s\n' "${REDUCTION_NOTE}"

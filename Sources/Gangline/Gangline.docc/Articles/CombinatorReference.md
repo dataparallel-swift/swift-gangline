@@ -27,6 +27,26 @@ Use ``fill(shape:repeating:)`` for a constant source,
 
 @Snippet(path: "PointwiseComposition", slice: "example")
 
+`zip` combines two through six sources into a flat tuple. Ordinary `map` accepts
+one closure parameter per tuple component, including
+`zip(a, b, c, d, e, f).map { a, b, c, d, e, f in ... }`; no nested tuples or
+arity-specific mapping adapters are needed. Sources must have identical shapes
+and failure types. At each requested index, operands are produced once, from
+left to right; a failure skips later operands and the mapping closure.
+`contrazip` combines two through six sinks, routing flat tuple components from
+left to right. If a sink fails, later sinks are skipped; earlier consumption is
+not rolled back.
+
+`sink.contramap(with: ...)` accepts one through five auxiliary sources, giving
+the transform two through six arguments including the incoming value first.
+Auxiliaries are produced from left to right, then the transform runs, then the
+sink consumes its result. A failure skips all later stages. The auxiliary
+sources and sink must have identical shapes and failure types.
+
+For inference-heavy expressions, bind the zipped source to a local value before
+mapping or draining it. This separates type-checking work without materializing
+any elements.
+
 Source and sink operands in one pointwise operation must have identical ranks,
 shapes, and typed failures. Branches execute from left to right at each index.
 
@@ -122,14 +142,23 @@ fan-out.
 - ``Pull/indexed()``
 - ``zip(_:_:)``
 - ``zip(_:_:_:)``
+- ``zip(_:_:_:_:)``
+- ``zip(_:_:_:_:_:)``
+- ``zip(_:_:_:_:_:_:)``
 
 ### Pointwise Sinks
 
 - ``Push/contramap(_:)``
 - ``Push/contramap(with:_:)``
 - ``Push/contramap(with:_:_:)``
+- ``Push/contramap(with:_:_:_:)``
+- ``Push/contramap(with:_:_:_:_:)``
+- ``Push/contramap(with:_:_:_:_:_:)``
 - ``contrazip(_:_:)``
 - ``contrazip(_:_:_:)``
+- ``contrazip(_:_:_:_:)``
+- ``contrazip(_:_:_:_:_:)``
+- ``contrazip(_:_:_:_:_:_:)``
 - ``Push/alongside(_:)``
 - ``&&&(_:_:)``
 

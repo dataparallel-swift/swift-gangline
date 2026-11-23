@@ -87,4 +87,85 @@ public extension Push {
             try consume(element, at: index)
         }
     }
+
+    /// Lazily transforms incoming values using three indexed auxiliary sources.
+    ///
+    /// The sources and sink must have identical shapes and failure types. At each
+    /// index, auxiliaries are produced once, from left to right, before the
+    /// transform and this sink run. A failure skips all later stages.
+    @inlinable @inline(__always)
+    func contramap<A, B, C, Input>(
+        with a: Pull<Rank, Failure, A>,
+        _ b: Pull<Rank, Failure, B>,
+        _ c: Pull<Rank, Failure, C>,
+        _ transform: @Sendable @escaping (Input, A, B, C) throws(Failure) -> Element
+    ) -> Push<Rank, Failure, Input> {
+        precondition(
+            shape == a.shape && shape == b.shape && shape == c.shape,
+            "contramap(with:_:_:_:) requires identical shapes"
+        )
+        return Push<Rank, Failure, Input>(shape: shape) { index, input throws(Failure) in
+            let aValue = try a.produce(at: index)
+            let bValue = try b.produce(at: index)
+            let cValue = try c.produce(at: index)
+            let element = try transform(input, aValue, bValue, cValue)
+            try consume(element, at: index)
+        }
+    }
+
+    /// Lazily transforms incoming values using four indexed auxiliary sources.
+    ///
+    /// The sources and sink must have identical shapes and failure types. At each
+    /// index, auxiliaries are produced once, from left to right, before the
+    /// transform and this sink run. A failure skips all later stages.
+    @inlinable @inline(__always)
+    func contramap<A, B, C, D, Input>(
+        with a: Pull<Rank, Failure, A>,
+        _ b: Pull<Rank, Failure, B>,
+        _ c: Pull<Rank, Failure, C>,
+        _ d: Pull<Rank, Failure, D>,
+        _ transform: @Sendable @escaping (Input, A, B, C, D) throws(Failure) -> Element
+    ) -> Push<Rank, Failure, Input> {
+        precondition(
+            shape == a.shape && shape == b.shape && shape == c.shape && shape == d.shape,
+            "contramap(with:_:_:_:_:) requires identical shapes"
+        )
+        return Push<Rank, Failure, Input>(shape: shape) { index, input throws(Failure) in
+            let aValue = try a.produce(at: index)
+            let bValue = try b.produce(at: index)
+            let cValue = try c.produce(at: index)
+            let dValue = try d.produce(at: index)
+            let element = try transform(input, aValue, bValue, cValue, dValue)
+            try consume(element, at: index)
+        }
+    }
+
+    /// Lazily transforms incoming values using five indexed auxiliary sources.
+    ///
+    /// The sources and sink must have identical shapes and failure types. At each
+    /// index, auxiliaries are produced once, from left to right, before the
+    /// transform and this sink run. A failure skips all later stages.
+    @inlinable @inline(__always)
+    func contramap<A, B, C, D, E, Input>(
+        with a: Pull<Rank, Failure, A>,
+        _ b: Pull<Rank, Failure, B>,
+        _ c: Pull<Rank, Failure, C>,
+        _ d: Pull<Rank, Failure, D>,
+        _ e: Pull<Rank, Failure, E>,
+        _ transform: @Sendable @escaping (Input, A, B, C, D, E) throws(Failure) -> Element
+    ) -> Push<Rank, Failure, Input> {
+        precondition(
+            shape == a.shape && shape == b.shape && shape == c.shape && shape == d.shape && shape == e.shape,
+            "contramap(with:_:_:_:_:_:) requires identical shapes"
+        )
+        return Push<Rank, Failure, Input>(shape: shape) { index, input throws(Failure) in
+            let aValue = try a.produce(at: index)
+            let bValue = try b.produce(at: index)
+            let cValue = try c.produce(at: index)
+            let dValue = try d.produce(at: index)
+            let eValue = try e.produce(at: index)
+            let element = try transform(input, aValue, bValue, cValue, dValue, eValue)
+            try consume(element, at: index)
+        }
+    }
 }

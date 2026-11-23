@@ -208,7 +208,16 @@ kernel settings.
 The codegen entry point checks Index/Shape constructor inference and expected
 compile-time rejections, erased/scalar Index calling conventions at ranks zero
 through three, and whole-module rank-two/three coordinate and transpose/reverse
-pipeline fusion via the nested `check-index-codegen.sh` gate. Rank-two/three lazy
+pipeline fusion via the nested `check-index-codegen.sh` gate. Four- through
+six-source zip/map/drain probes require mapped arithmetic and output writes
+without intermediate storage, indirect calls or closure ownership overhead;
+these are visible synchronous pipelines, not a claim about opaque or Par fusion.
+Matching contrazip probes require four through six component writes, and
+contramap probes require three through five auxiliary reads to fuse into the
+final mapped write under the same no-storage/no-closure gate.
+External consumer checks also compile and execute the production radiation
+spelling with one gathered and five aligned SIMD sources and an ordinary
+six-parameter mapping closure. Rank-two/three lazy
 axis-fold probes additionally require the
 ordered fold and mapped final write to remain visible without closure overhead.
 Segmented-fold probes impose the same gate on borrowed-offset and computed-range

@@ -95,6 +95,13 @@ Those checks compile stable `@_cdecl` probes to LLVM IR. They require
 Index ranks zero through three to use erased/scalar arguments across opaque module
 boundaries, and require a visible pointwise chain to contain no indirect closure
 call or closure allocation. The opaque-pipeline result is diagnostic only.
+Four-, five- and six-source zip/map/drain probes additionally require visible
+arithmetic and output writes with no intermediate storage, indirect calls or
+closure ownership overhead. These qualify synchronous visible pipelines, not
+opaque producers or fusion across multicore task boundaries.
+Matching contrazip probes require every component write to remain visible;
+contramap probes cover three through five auxiliary buffer reads followed by
+arithmetic and a final write, under the same no-storage/no-closure gate.
 
 They also check constructor inference and compile-time rejection of invalid
 forms, then build the actual rank-two/three coordinate and transpose/reverse

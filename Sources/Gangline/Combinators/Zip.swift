@@ -54,6 +54,87 @@ public func zip<let Rank: Int, Failure: Error, A, B, C>(
     }
 }
 
+/// Lazily groups four sources element by element.
+///
+/// The sources must have identical shapes and failure types. At each index they
+/// are produced once, from left to right. If a source throws, later sources are
+/// not produced. The result is a flat tuple, suitable for `map { a, b, c, d in ... }`.
+@inlinable @inline(__always) // Keep wide zip inlined so map/drain can eliminate tuples.
+public func zip<let Rank: Int, Failure: Error, A, B, C, D>(
+    _ a: Pull<Rank, Failure, A>,
+    _ b: Pull<Rank, Failure, B>,
+    _ c: Pull<Rank, Failure, C>,
+    _ d: Pull<Rank, Failure, D>
+) -> Pull<Rank, Failure, (A, B, C, D)> {
+    precondition(
+        a.shape == b.shape && a.shape == c.shape && a.shape == d.shape,
+        "zip requires identical shapes"
+    )
+    return Pull<Rank, Failure, (A, B, C, D)>(shape: a.shape) { index throws(Failure) in
+        let aValue = try a.produce(at: index)
+        let bValue = try b.produce(at: index)
+        let cValue = try c.produce(at: index)
+        let dValue = try d.produce(at: index)
+        return (aValue, bValue, cValue, dValue)
+    }
+}
+
+/// Lazily groups five sources element by element.
+///
+/// The sources must have identical shapes and failure types. At each index they
+/// are produced once, from left to right. If a source throws, later sources are
+/// not produced. The result is a flat tuple, suitable for `map { a, b, c, d, e in ... }`.
+@inlinable @inline(__always)
+public func zip<let Rank: Int, Failure: Error, A, B, C, D, E>(
+    _ a: Pull<Rank, Failure, A>,
+    _ b: Pull<Rank, Failure, B>,
+    _ c: Pull<Rank, Failure, C>,
+    _ d: Pull<Rank, Failure, D>,
+    _ e: Pull<Rank, Failure, E>
+) -> Pull<Rank, Failure, (A, B, C, D, E)> {
+    precondition(
+        a.shape == b.shape && a.shape == c.shape && a.shape == d.shape && a.shape == e.shape,
+        "zip requires identical shapes"
+    )
+    return Pull<Rank, Failure, (A, B, C, D, E)>(shape: a.shape) { index throws(Failure) in
+        let aValue = try a.produce(at: index)
+        let bValue = try b.produce(at: index)
+        let cValue = try c.produce(at: index)
+        let dValue = try d.produce(at: index)
+        let eValue = try e.produce(at: index)
+        return (aValue, bValue, cValue, dValue, eValue)
+    }
+}
+
+/// Lazily groups six sources element by element.
+///
+/// The sources must have identical shapes and failure types. At each index they
+/// are produced once, from left to right. If a source throws, later sources are
+/// not produced. The result is a flat tuple, suitable for `map { a, b, c, d, e, f in ... }`.
+@inlinable @inline(__always)
+public func zip<let Rank: Int, Failure: Error, A, B, C, D, E, F>(
+    _ a: Pull<Rank, Failure, A>,
+    _ b: Pull<Rank, Failure, B>,
+    _ c: Pull<Rank, Failure, C>,
+    _ d: Pull<Rank, Failure, D>,
+    _ e: Pull<Rank, Failure, E>,
+    _ f: Pull<Rank, Failure, F>
+) -> Pull<Rank, Failure, (A, B, C, D, E, F)> {
+    precondition(
+        a.shape == b.shape && a.shape == c.shape && a.shape == d.shape && a.shape == e.shape && a.shape == f.shape,
+        "zip requires identical shapes"
+    )
+    return Pull<Rank, Failure, (A, B, C, D, E, F)>(shape: a.shape) { index throws(Failure) in
+        let aValue = try a.produce(at: index)
+        let bValue = try b.produce(at: index)
+        let cValue = try c.produce(at: index)
+        let dValue = try d.produce(at: index)
+        let eValue = try e.produce(at: index)
+        let fValue = try f.produce(at: index)
+        return (aValue, bValue, cValue, dValue, eValue, fValue)
+    }
+}
+
 /// Combines two sinks into a sink of pairs.
 ///
 /// The sinks must have identical shapes and failure types. At each index, the
@@ -90,5 +171,83 @@ public func contrazip<let Rank: Int, Failure: Error, A, B, C>(
         try a.consume(triple.0, at: index)
         try b.consume(triple.1, at: index)
         try c.consume(triple.2, at: index)
+    }
+}
+
+/// Combines four sinks into a sink of flat four-tuples.
+///
+/// The sinks must have identical shapes and failure types. At each index, the
+/// components are sent to their sinks once, from left to right. A failure skips
+/// later sinks without undoing earlier consumption.
+@inlinable @inline(__always)
+public func contrazip<let Rank: Int, Failure: Error, A, B, C, D>(
+    _ a: Push<Rank, Failure, A>,
+    _ b: Push<Rank, Failure, B>,
+    _ c: Push<Rank, Failure, C>,
+    _ d: Push<Rank, Failure, D>
+) -> Push<Rank, Failure, (A, B, C, D)> {
+    precondition(
+        a.shape == b.shape && a.shape == c.shape && a.shape == d.shape,
+        "contrazip requires identical shapes"
+    )
+    return Push<Rank, Failure, (A, B, C, D)>(shape: a.shape) { index, tuple throws(Failure) in
+        try a.consume(tuple.0, at: index)
+        try b.consume(tuple.1, at: index)
+        try c.consume(tuple.2, at: index)
+        try d.consume(tuple.3, at: index)
+    }
+}
+
+/// Combines five sinks into a sink of flat five-tuples.
+///
+/// The sinks must have identical shapes and failure types. At each index, the
+/// components are sent to their sinks once, from left to right. A failure skips
+/// later sinks without undoing earlier consumption.
+@inlinable @inline(__always)
+public func contrazip<let Rank: Int, Failure: Error, A, B, C, D, E>(
+    _ a: Push<Rank, Failure, A>,
+    _ b: Push<Rank, Failure, B>,
+    _ c: Push<Rank, Failure, C>,
+    _ d: Push<Rank, Failure, D>,
+    _ e: Push<Rank, Failure, E>
+) -> Push<Rank, Failure, (A, B, C, D, E)> {
+    precondition(
+        a.shape == b.shape && a.shape == c.shape && a.shape == d.shape && a.shape == e.shape,
+        "contrazip requires identical shapes"
+    )
+    return Push<Rank, Failure, (A, B, C, D, E)>(shape: a.shape) { index, tuple throws(Failure) in
+        try a.consume(tuple.0, at: index)
+        try b.consume(tuple.1, at: index)
+        try c.consume(tuple.2, at: index)
+        try d.consume(tuple.3, at: index)
+        try e.consume(tuple.4, at: index)
+    }
+}
+
+/// Combines six sinks into a sink of flat six-tuples.
+///
+/// The sinks must have identical shapes and failure types. At each index, the
+/// components are sent to their sinks once, from left to right. A failure skips
+/// later sinks without undoing earlier consumption.
+@inlinable @inline(__always)
+public func contrazip<let Rank: Int, Failure: Error, A, B, C, D, E, F>(
+    _ a: Push<Rank, Failure, A>,
+    _ b: Push<Rank, Failure, B>,
+    _ c: Push<Rank, Failure, C>,
+    _ d: Push<Rank, Failure, D>,
+    _ e: Push<Rank, Failure, E>,
+    _ f: Push<Rank, Failure, F>
+) -> Push<Rank, Failure, (A, B, C, D, E, F)> {
+    precondition(
+        a.shape == b.shape && a.shape == c.shape && a.shape == d.shape && a.shape == e.shape && a.shape == f.shape,
+        "contrazip requires identical shapes"
+    )
+    return Push<Rank, Failure, (A, B, C, D, E, F)>(shape: a.shape) { index, tuple throws(Failure) in
+        try a.consume(tuple.0, at: index)
+        try b.consume(tuple.1, at: index)
+        try c.consume(tuple.2, at: index)
+        try d.consume(tuple.3, at: index)
+        try e.consume(tuple.4, at: index)
+        try f.consume(tuple.5, at: index)
     }
 }

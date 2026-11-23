@@ -69,6 +69,106 @@ public func visibleSynchronousTerminal(_ output: UnsafeMutablePointer<Double>, _
     source.drain(into: UnsafeMutableBufferPointer(start: output, count: count), using: .sequential())
 }
 
+public func visibleZipFour(
+    _ a: UnsafeBufferPointer<Double>, _ b: UnsafeBufferPointer<Double>,
+    _ c: UnsafeBufferPointer<Double>, _ d: UnsafeBufferPointer<Double>,
+    _ output: UnsafeMutableBufferPointer<Double>
+) {
+    let combined = zip(Pull(from: a), Pull(from: b), Pull(from: c), Pull(from: d))
+    combined.map { a, b, c, d in (a + b) * (c + d) }
+        .drain(into: output, using: .sequential())
+}
+
+public func visibleZipFive(
+    _ a: UnsafeBufferPointer<Double>, _ b: UnsafeBufferPointer<Double>,
+    _ c: UnsafeBufferPointer<Double>, _ d: UnsafeBufferPointer<Double>,
+    _ e: UnsafeBufferPointer<Double>, _ output: UnsafeMutableBufferPointer<Double>
+) {
+    let combined = zip(Pull(from: a), Pull(from: b), Pull(from: c), Pull(from: d), Pull(from: e))
+    combined.map { a, b, c, d, e in (a + b) * (c + d) + e }
+        .drain(into: output, using: .sequential())
+}
+
+public func visibleZipSix(
+    _ a: UnsafeBufferPointer<Double>, _ b: UnsafeBufferPointer<Double>,
+    _ c: UnsafeBufferPointer<Double>, _ d: UnsafeBufferPointer<Double>,
+    _ e: UnsafeBufferPointer<Double>, _ f: UnsafeBufferPointer<Double>,
+    _ output: UnsafeMutableBufferPointer<Double>
+) {
+    let combined = zip(Pull(from: a), Pull(from: b), Pull(from: c), Pull(from: d), Pull(from: e), Pull(from: f))
+    combined.map { a, b, c, d, e, f in (a + b) * (c + d) + e * f }
+        .drain(into: output, using: .sequential())
+}
+
+public func visibleContrazipFour(
+    _ input: UnsafeBufferPointer<Double>,
+    _ a: UnsafeMutableBufferPointer<Double>, _ b: UnsafeMutableBufferPointer<Double>,
+    _ c: UnsafeMutableBufferPointer<Double>, _ d: UnsafeMutableBufferPointer<Double>
+) {
+    let sink = contrazip(Push(into: a), Push(into: b), Push(into: c), Push(into: d))
+    let values = Pull(from: input)
+    let source = values.map { ($0, $0 * 2, $0 * 3, $0 * 4) }
+    sink.drain(from: source, using: .sequential())
+}
+
+public func visibleContrazipFive(
+    _ input: UnsafeBufferPointer<Double>,
+    _ a: UnsafeMutableBufferPointer<Double>, _ b: UnsafeMutableBufferPointer<Double>,
+    _ c: UnsafeMutableBufferPointer<Double>, _ d: UnsafeMutableBufferPointer<Double>,
+    _ e: UnsafeMutableBufferPointer<Double>
+) {
+    let sink = contrazip(Push(into: a), Push(into: b), Push(into: c), Push(into: d), Push(into: e))
+    let values = Pull(from: input)
+    let source = values.map { ($0, $0 * 2, $0 * 3, $0 * 4, $0 * 5) }
+    sink.drain(from: source, using: .sequential())
+}
+
+public func visibleContrazipSix(
+    _ input: UnsafeBufferPointer<Double>,
+    _ a: UnsafeMutableBufferPointer<Double>, _ b: UnsafeMutableBufferPointer<Double>,
+    _ c: UnsafeMutableBufferPointer<Double>, _ d: UnsafeMutableBufferPointer<Double>,
+    _ e: UnsafeMutableBufferPointer<Double>, _ f: UnsafeMutableBufferPointer<Double>
+) {
+    let sink = contrazip(Push(into: a), Push(into: b), Push(into: c), Push(into: d), Push(into: e), Push(into: f))
+    let values = Pull(from: input)
+    let source = values.map { ($0, $0 * 2, $0 * 3, $0 * 4, $0 * 5, $0 * 6) }
+    sink.drain(from: source, using: .sequential())
+}
+
+public func visibleContramapFour(
+    _ input: UnsafeBufferPointer<Double>, _ a: UnsafeBufferPointer<Double>,
+    _ b: UnsafeBufferPointer<Double>, _ c: UnsafeBufferPointer<Double>,
+    _ output: UnsafeMutableBufferPointer<Double>
+) {
+    let sink: Push<1, Never, Double> = Push(into: output).contramap(with: Pull(from: a), Pull(from: b), Pull(from: c)) {
+        input, a, b, c in (input + a) * (b + c)
+    }
+    sink.drain(from: Pull(from: input), using: .sequential())
+}
+
+public func visibleContramapFive(
+    _ input: UnsafeBufferPointer<Double>, _ a: UnsafeBufferPointer<Double>,
+    _ b: UnsafeBufferPointer<Double>, _ c: UnsafeBufferPointer<Double>,
+    _ d: UnsafeBufferPointer<Double>, _ output: UnsafeMutableBufferPointer<Double>
+) {
+    let sink: Push<1, Never, Double> = Push(into: output).contramap(
+        with: Pull(from: a), Pull(from: b), Pull(from: c), Pull(from: d)
+    ) { input, a, b, c, d in (input + a) * (b + c) + d }
+    sink.drain(from: Pull(from: input), using: .sequential())
+}
+
+public func visibleContramapSix(
+    _ input: UnsafeBufferPointer<Double>, _ a: UnsafeBufferPointer<Double>,
+    _ b: UnsafeBufferPointer<Double>, _ c: UnsafeBufferPointer<Double>,
+    _ d: UnsafeBufferPointer<Double>, _ e: UnsafeBufferPointer<Double>,
+    _ output: UnsafeMutableBufferPointer<Double>
+) {
+    let sink: Push<1, Never, Double> = Push(into: output).contramap(
+        with: Pull(from: a), Pull(from: b), Pull(from: c), Pull(from: d), Pull(from: e)
+    ) { input, a, b, c, d, e in (input + a) * (b + c) + d * e }
+    sink.drain(from: Pull(from: input), using: .sequential())
+}
+
 public func visibleSynchronousRouting(
     _ input: UnsafeBufferPointer<Double>,
     _ output: UnsafeMutableBufferPointer<Double>,

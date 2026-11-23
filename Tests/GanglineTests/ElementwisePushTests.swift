@@ -13,6 +13,7 @@
 // limitations under the License.
 
 import Gangline
+import GanglineMulticore
 import GanglineSequential
 import Synchronization
 import Testing
@@ -125,6 +126,153 @@ struct ElementwisePushTests {
 
         #expect(Array(values) == [1, 2, 3])
         #expect(Array(squares) == [1, 4, 9])
+    }
+
+    @Test(arguments: 4 ... 6)
+    func widerContrazipsRouteFlatHeterogeneousTuples(arity: Int) async {
+        let shape = Shape(2, 2)
+        let ints = TestStorage(repeating: 0, count: 4)
+        let doubles = TestStorage(repeating: 0.0, count: 4)
+        let strings = TestStorage(repeating: "", count: 4)
+        let bools = TestStorage(repeating: false, count: 4)
+        let floats = TestStorage(repeating: Float(0), count: 4)
+        let vectors = TestStorage(repeating: SIMD2<Int>.zero, count: 4)
+        let a = ints.view(shape: shape).sink
+        let b = doubles.view(shape: shape).sink
+        let c = strings.view(shape: shape).sink
+        let d = bools.view(shape: shape).sink
+        let e = floats.view(shape: shape).sink
+        let f = vectors.view(shape: shape).sink
+        let sink: Push<2, Never, Int> = switch arity {
+        case 4:
+            contrazip(a, b, c, d).contramap { ($0, Double($0) + 0.5, "v\($0)", $0.isMultiple(of: 2)) }
+        case 5:
+            contrazip(a, b, c, d, e).contramap { ($0, Double($0) + 0.5, "v\($0)", $0.isMultiple(of: 2), Float($0) + 2) }
+        default:
+            contrazip(a, b, c, d, e, f).contramap {
+                ($0, Double($0) + 0.5, "v\($0)", $0.isMultiple(of: 2), Float($0) + 2, SIMD2($0, -$0))
+            }
+        }
+        #expect(sink.shape == shape)
+        for offset in [0, 10] {
+            let source = indices(shape: shape).map { shape.linearize($0) + offset }
+            if offset == 0 {
+                sink.drain(from: source, using: .sequential())
+            } else {
+                await sink.drain(from: source, using: .parallel())
+            }
+            for i in 0 ..< 4 {
+                let value = i + offset
+                #expect(ints[i] == value)
+                #expect(doubles[i] == Double(value) + 0.5)
+                #expect(strings[i] == "v\(value)")
+                #expect(bools[i] == value.isMultiple(of: 2))
+                #expect(floats[i] == (arity >= 5 ? Float(value) + 2 : 0))
+                #expect(vectors[i] == (arity == 6 ? SIMD2(value, -value) : .zero))
+            }
+        }
+    }
+
+    @Test(arguments: 3 ... 5)
+    func widerContramapsAcceptHeterogeneousAuxiliaries(auxiliaryCount: Int) async {
+        let shape = Shape(2, 2)
+        let output = TestStorage(repeating: "", count: 4)
+        let destination = output.view(shape: shape).sink
+        let a = indices(shape: shape).map { Double(shape.linearize($0)) + 0.5 }
+        let b = fill(shape: shape, repeating: "v")
+        let c = fill(shape: shape, repeating: true)
+        let d = fill(shape: shape, repeating: Float(2))
+        let e = fill(shape: shape, repeating: SIMD2<Int>(3, 4))
+        let sink: Push<2, Never, Int> = switch auxiliaryCount {
+        case 3:
+            destination.contramap(with: a, b, c) { input, a, b, c in "\(b):\(Double(input) + a):\(c)" }
+        case 4:
+            destination.contramap(with: a, b, c, d) { input, a, b, c, d in "\(b):\(Double(input) + a + Double(d)):\(c)" }
+        default:
+            destination.contramap(with: a, b, c, d, e) { input, a, b, c, d, e in
+                "\(b):\(Double(input + e[0] + e[1]) + a + Double(d)):\(c)"
+            }
+        }
+        let source = indices(shape: shape).map { shape.linearize($0) }
+        for parallel in [false, true] {
+            if parallel {
+                await sink.drain(from: source, using: .parallel())
+            } else {
+                sink.drain(from: source, using: .sequential())
+            }
+            let extra = auxiliaryCount == 3 ? 0.0 : auxiliaryCount == 4 ? 2.0 : 9.0
+            for i in 0 ..< 4 {
+                #expect(output[i] == "v:\(Double(i * 2) + 0.5 + extra):true")
+            }
+        }
+    }
+
+    @Test func widerSinkCombinatorsHandleScalarAndEmptyShapes() {
+        let total = TestStorage(repeating: 0, count: 1)
+        let scalar = Push<0, Never, Int>(shape: Shape()) { _, value in total[0] += value }
+        contrazip(scalar, scalar, scalar, scalar).consume((1, 2, 3, 4), at: Index())
+        contrazip(scalar, scalar, scalar, scalar, scalar).consume((1, 2, 3, 4, 5), at: Index())
+        contrazip(scalar, scalar, scalar, scalar, scalar, scalar).consume((1, 2, 3, 4, 5, 6), at: Index())
+        #expect(total[0] == 46)
+        let auxiliary = fill(shape: Shape(), repeating: 2)
+        scalar.contramap(with: auxiliary, auxiliary, auxiliary) { $0 + $1 + $2 + $3 }.consume(1, at: Index())
+        scalar.contramap(with: auxiliary, auxiliary, auxiliary, auxiliary) { $0 + $1 + $2 + $3 + $4 }.consume(1, at: Index())
+        scalar.contramap(with: auxiliary, auxiliary, auxiliary, auxiliary, auxiliary) { $0 + $1 + $2 + $3 + $4 + $5 }
+            .consume(1, at: Index())
+        #expect(total[0] == 73)
+
+        let emptySource = Pull(shape: Shape(2, 0)) { _ -> Int in
+            Issue.record("Empty sink composition must not produce an operand")
+            return 0
+        }
+        let emptySink = Push<2, Never, Int>(shape: Shape(2, 0)) { _, _ in
+            Issue.record("Empty sink composition must not consume a value")
+        }
+        contrazip(emptySink, emptySink, emptySink, emptySink).contramap { ($0, $0, $0, $0) }
+            .drain(from: emptySource, using: .sequential())
+        contrazip(emptySink, emptySink, emptySink, emptySink, emptySink).contramap { ($0, $0, $0, $0, $0) }
+            .drain(from: emptySource, using: .sequential())
+        contrazip(emptySink, emptySink, emptySink, emptySink, emptySink, emptySink).contramap { ($0, $0, $0, $0, $0, $0) }
+            .drain(from: emptySource, using: .sequential())
+        emptySink.contramap(with: emptySource, emptySource, emptySource) { $0 + $1 + $2 + $3 }
+            .drain(from: emptySource, using: .sequential())
+        emptySink.contramap(with: emptySource, emptySource, emptySource, emptySource) { $0 + $1 + $2 + $3 + $4 }
+            .drain(from: emptySource, using: .sequential())
+        emptySink.contramap(with: emptySource, emptySource, emptySource, emptySource, emptySource) { $0 + $1 + $2 + $3 + $4 + $5 }
+            .drain(from: emptySource, using: .sequential())
+    }
+
+    @Test func widerSinkCombinatorsRequireExactShapeEquality() async {
+        await #expect(processExitsWith: .failure) {
+            let a = discard(shape: Shape(2, 3), as: Int.self)
+            let b = discard(shape: Shape(3, 2), as: Int.self)
+            _ = contrazip(a, a, a, b)
+        }
+        await #expect(processExitsWith: .failure) {
+            let a = discard(shape: Shape(2, 3), as: Int.self)
+            let b = discard(shape: Shape(3, 2), as: Int.self)
+            _ = contrazip(a, a, a, a, b)
+        }
+        await #expect(processExitsWith: .failure) {
+            let a = discard(shape: Shape(2, 3), as: Int.self)
+            let b = discard(shape: Shape(3, 2), as: Int.self)
+            _ = contrazip(a, a, a, a, a, b)
+        }
+        await #expect(processExitsWith: .failure) {
+            let source = fill(shape: Shape(2, 3), repeating: 1)
+            let wrong = fill(shape: Shape(3, 2), repeating: 1)
+            _ = discard(shape: source.shape, as: Int.self).contramap(with: source, source, wrong) { $0 + $1 + $2 + $3 }
+        }
+        await #expect(processExitsWith: .failure) {
+            let source = fill(shape: Shape(2, 3), repeating: 1)
+            let wrong = fill(shape: Shape(3, 2), repeating: 1)
+            _ = discard(shape: source.shape, as: Int.self).contramap(with: source, source, source, wrong) { $0 + $1 + $2 + $3 + $4 }
+        }
+        await #expect(processExitsWith: .failure) {
+            let source = fill(shape: Shape(2, 3), repeating: 1)
+            let wrong = fill(shape: Shape(3, 2), repeating: 1)
+            _ = discard(shape: source.shape, as: Int.self).contramap(with: source, source, source, source, wrong) { $0 + $1 + $2 + $3 + $4 + $5 }
+        }
     }
 
     @Test func alongsideAndOperatorFanOut() {

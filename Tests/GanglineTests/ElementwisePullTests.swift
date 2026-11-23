@@ -13,6 +13,7 @@
 // limitations under the License.
 
 import Gangline
+import GanglineMulticore
 import GanglineSequential
 import Synchronization
 import Testing
@@ -75,6 +76,69 @@ struct ElementwisePullTests {
         let paired: Pull<1, Never, (Int, Int)> = zip(first, second)
         let sums = paired.map { $0.0 + $0.1 }
         #expect(Array(sums, using: .sequential()) == [0, 11, 22])
+    }
+
+    @Test func widerZipsHaveFlatHeterogeneousTuples() async {
+        let shape = Shape(2, 2)
+        let a = Pull(shape: shape) { $0[0] * 10 + $0[1] }
+        let b = fill(shape: shape, repeating: 0.5)
+        let c = fill(shape: shape, repeating: "value")
+        let d = fill(shape: shape, repeating: true)
+        let e = fill(shape: shape, repeating: Float(2))
+        let f = fill(shape: shape, repeating: SIMD2<Int>(3, 4))
+
+        let four: Pull<2, Never, (Int, Double, String, Bool)> = zip(a, b, c, d)
+        let five: Pull<2, Never, (Int, Double, String, Bool, Float)> = zip(a, b, c, d, e)
+        let six: Pull<2, Never, (Int, Double, String, Bool, Float, SIMD2<Int>)> = zip(a, b, c, d, e, f)
+        let fourMapped = four.map { a, b, c, d in "\(c):\(Double(a) + b):\(d)" }
+        let fiveMapped = five.map { a, b, c, d, e in "\(c):\(Double(a) + b + Double(e)):\(d)" }
+        let sixMapped = six.map { a, b, c, d, e, f in "\(c):\(Double(a + f[0] + f[1]) + b + Double(e)):\(d)" }
+        #expect(four.shape == shape)
+        #expect(five.shape == shape)
+        #expect(six.shape == shape)
+        #expect(Array(fourMapped, using: .sequential()) == [
+            "value:0.5:true", "value:1.5:true", "value:10.5:true", "value:11.5:true",
+        ])
+        #expect(Array(fiveMapped, using: .sequential()) == [
+            "value:2.5:true", "value:3.5:true", "value:12.5:true", "value:13.5:true",
+        ])
+        let expected = ["value:9.5:true", "value:10.5:true", "value:19.5:true", "value:20.5:true"]
+        #expect(Array(sixMapped, using: .sequential()) == expected)
+        #expect(await Array(sixMapped, using: .parallel()) == expected)
+    }
+
+    @Test func widerZipsHandleScalarAndEmptyShapes() {
+        let scalar = fill(shape: Shape(), repeating: 1)
+        #expect(zip(scalar, scalar, scalar, scalar).map { $0 + $1 + $2 + $3 }.produce(at: Index()) == 4)
+        #expect(zip(scalar, scalar, scalar, scalar, scalar).map { $0 + $1 + $2 + $3 + $4 }.produce(at: Index()) == 5)
+        #expect(zip(scalar, scalar, scalar, scalar, scalar, scalar)
+            .map { $0 + $1 + $2 + $3 + $4 + $5 }.produce(at: Index()) == 6)
+
+        let empty = Pull(shape: Shape(2, 0)) { _ -> Int in
+            Issue.record("Empty zip must not produce an operand")
+            return 0
+        }
+        #expect(Array(zip(empty, empty, empty, empty).map { $0.0 }, using: .sequential()).isEmpty)
+        #expect(Array(zip(empty, empty, empty, empty, empty).map { $0.0 }, using: .sequential()).isEmpty)
+        #expect(Array(zip(empty, empty, empty, empty, empty, empty).map { $0.0 }, using: .sequential()).isEmpty)
+    }
+
+    @Test func widerZipsRequireExactShapeEquality() async {
+        await #expect(processExitsWith: .failure) {
+            let a = fill(shape: Shape(2, 3), repeating: 1)
+            let b = fill(shape: Shape(3, 2), repeating: 2)
+            _ = zip(a, a, a, b)
+        }
+        await #expect(processExitsWith: .failure) {
+            let a = fill(shape: Shape(2, 3), repeating: 1)
+            let b = fill(shape: Shape(3, 2), repeating: 2)
+            _ = zip(a, a, a, a, b)
+        }
+        await #expect(processExitsWith: .failure) {
+            let a = fill(shape: Shape(2, 3), repeating: 1)
+            let b = fill(shape: Shape(3, 2), repeating: 2)
+            _ = zip(a, a, a, a, a, b)
+        }
     }
 
     @Test func combinatorsHandleScalarAndEmptyShapes() {

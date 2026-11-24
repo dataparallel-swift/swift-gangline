@@ -115,9 +115,8 @@ struct ScatterTests {
             calls.withLock { $0 += 1 }
             return (Index(bin), weight)
         }
-        let accumulating = Push(into: bins).contramap(with: Pull(from: UnsafeBufferPointer(bins))) { weight, old in
-            old + weight
-        }
+        let storage = MutableStorageView(source: Pull(from: UnsafeBufferPointer(bins)), sink: Push(into: bins))
+        let accumulating = Push(into: storage, combining: +)
         let routed = scatter(into: accumulating, shape: source.shape)
         let recorded = Push(into: audit).contramap { (pair: (Index<1>, Double)) in pair.1 }
 

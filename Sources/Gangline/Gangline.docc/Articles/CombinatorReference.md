@@ -79,8 +79,9 @@ route. Its `shape` is the contribution domain, not the destination shape.
 Only the index-directed overload can drop an element by returning `nil`.
 Both forms require valid destination coordinates and leave repeated-write
 behavior to the destination and backend. Neither provides accumulation or
-atomicity. For example, a weighted histogram can use an accumulating sink with
-sequential execution:
+atomicity. `Push.init(into:combining:)` supplies non-atomic updates through a
+``MutableStorageView`` without changing routing. For example, a weighted
+histogram can use a combining sink with sequential execution:
 
 @Snippet(path: "IndexRouting", slice: "histogram")
 
@@ -89,6 +90,8 @@ reading and updating a bin is not atomic. Use unique destinations or a sink
 that supports concurrent repeated writes for concurrent execution. Fan-out
 after routing, or fan-out of the contribution sink with `&&&`, composes without
 reproducing the source for each branch.
+See <doc:TerminalStorage> for update ordering, typed failures and storage
+responsibilities.
 
 ### Adapt Failures
 
@@ -148,6 +151,7 @@ fan-out.
 
 ### Pointwise Sinks
 
+- ``Push/init(into:combining:)``
 - ``Push/contramap(_:)``
 - ``Push/contramap(with:_:)``
 - ``Push/contramap(with:_:_:)``

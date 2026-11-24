@@ -1,6 +1,6 @@
 # Terminal Storage
 
-Choose between owned materialization and explicit raw-buffer terminals.
+Choose owned materialization, storage-view sinks or explicit raw-buffer terminals.
 
 ## Overview
 
@@ -140,6 +140,39 @@ MultiArray 3.0.0. Its storage contract is independent of Gangline's collective
 algorithms. <doc:Reductions> describes tree and chunk reductions and their
 algorithm-specific scratch queries; the paired view does not promise a generic
 scratch layout.
+
+### Combine Into Existing Storage
+
+`Push.init(into:combining:)` constructs an updating sink from a
+``MutableStorageView``. Its shape comes from the view. For each consumption,
+the sink reads the current destination value once, computes
+`combining(current, incoming)`, then writes the result back. The stored and
+incoming types may differ. Construction does not evaluate the endpoints,
+allocate storage, snapshot contents or change their ownership behavior.
+
+For example, use `Push(into: view, combining: +)` to add contributions to existing
+values, or `combining: -` to subtract them. Routing remains independent: scatter
+can send indexed contributions to the resulting ordinary `Push`.
+
+The weighted histogram in <doc:CombinatorReference> demonstrates repeated
+destinations with sequential execution. `Seq` applies updates in row-major
+contribution order. The combiner need not be associative or commutative for
+this ordered use. Untouched destinations keep their previous values; the
+endpoint neither initializes nor clears storage.
+
+> Warning: A combining sink is not atomic. Concurrent execution requires
+> disjoint updates or external synchronization of the complete read-modify-write
+> sequence. Different coordinates can still alias storage or mutable referenced
+> objects. Replacing a sequential backend with a concurrent one does not make
+> repeated destinations safe.
+
+The combiner throws the sink's typed `Failure`. If it throws, that consumption
+does not call the replacing sink. Earlier writes remain, and combiner side
+effects are not rolled back. In particular, a current value containing a
+reference is not a deep copy: mutation through that reference can affect
+storage even when the combiner subsequently throws. With concurrent execution,
+other already-started updates may also finish before the terminal reports a
+failure.
 
 ## See Also
 

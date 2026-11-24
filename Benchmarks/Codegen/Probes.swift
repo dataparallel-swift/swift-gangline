@@ -69,6 +69,57 @@ public func visibleSynchronousTerminal(_ output: UnsafeMutablePointer<Double>, _
     source.drain(into: UnsafeMutableBufferPointer(start: output, count: count), using: .sequential())
 }
 
+public func visibleCombiningUpdate(
+    _ input: UnsafeBufferPointer<Double>,
+    _ output: UnsafeMutableBufferPointer<Double>
+) {
+    let storage = MutableStorageView(source: Pull(from: UnsafeBufferPointer(output)), sink: Push(into: output))
+    let updating = Push(into: storage, combining: +)
+    updating.drain(from: Pull(from: input), using: .sequential())
+}
+
+public func directCombiningUpdate(
+    _ input: UnsafeBufferPointer<Double>,
+    _ output: UnsafeMutableBufferPointer<Double>
+) {
+    precondition(input.count == output.count)
+    for index in input.indices {
+        output[index] += input[index]
+    }
+}
+
+public func visibleCombiningScatter(
+    _ bins: UnsafeBufferPointer<Int>, _ input: UnsafeBufferPointer<Double>,
+    _ output: UnsafeMutableBufferPointer<Double>
+) {
+    let storage = MutableStorageView(source: Pull(from: UnsafeBufferPointer(output)), sink: Push(into: output))
+    let updating = Push(into: storage, combining: +)
+    let contributions = zip(Pull(from: bins), Pull(from: input)).map { bin, value in (Index(bin), value) }
+    scatter(into: updating, shape: contributions.shape)
+        .drain(from: contributions, using: .sequential())
+}
+
+public func visibleCombiningReplacement(_ output: UnsafeMutablePointer<Double>, _ incoming: Double) {
+    let buffer = UnsafeMutableBufferPointer(start: output, count: 1)
+    let storage = MutableStorageView(source: Pull(from: UnsafeBufferPointer(buffer)), sink: Push(into: buffer))
+    let replacing = Push(into: storage, combining: { (_: Double, incoming: Double) in incoming })
+    replacing.consume(incoming, at: Index(0))
+}
+
+public func visibleCombiningReferenceReplacement(
+    _ output: UnsafeMutableBufferPointer<AnyObject>, _ index: Int, _ incoming: AnyObject
+) {
+    let storage = MutableStorageView(source: Pull(from: UnsafeBufferPointer(output)), sink: Push(into: output))
+    let replacing = Push(into: storage, combining: { (_: AnyObject, incoming: AnyObject) in incoming })
+    replacing.consume(incoming, at: Index(index))
+}
+
+public func directReferenceReplacement(
+    _ output: UnsafeMutableBufferPointer<AnyObject>, _ index: Int, _ incoming: AnyObject
+) {
+    output[index] = incoming
+}
+
 public func visibleZipFour(
     _ a: UnsafeBufferPointer<Double>, _ b: UnsafeBufferPointer<Double>,
     _ c: UnsafeBufferPointer<Double>, _ d: UnsafeBufferPointer<Double>,

@@ -102,6 +102,11 @@ opaque producers or fusion across multicore task boundaries.
 Matching contrazip probes require every component write to remain visible;
 contramap probes cover three through five auxiliary buffer reads followed by
 arithmetic and a final write, under the same no-storage/no-closure gate.
+View-based combining sinks are checked both in direct drains and colliding
+serial scatters. A matched raw loop has the same numeric load/add/store counts;
+a replacement combiner erases its unused numeric read, and reference replacement
+has only the old-value load, store, retain and release of direct assignment.
+These are structural optimized-IR checks, not throughput measurements.
 
 They also check constructor inference and compile-time rejection of invalid
 forms, then build the actual rank-two/three coordinate and transpose/reverse

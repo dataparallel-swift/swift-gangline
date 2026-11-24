@@ -56,3 +56,11 @@ source.reduceAll(10, +, into: output, scratch: scratch, strategy: .tree, using: 
 precondition(storage[0] == 262)
 
 checkSixSourceProductionComposition()
+
+// Colliding cotangent contributions update existing values in serial order.
+let contributions = Pull(from: [(Index(0, 0), 2), (Index(0, 0), 3), (Index(1, 2), 4)])
+let subtracting = Push(into: view, combining: -)
+scatter(into: subtracting, shape: contributions.shape)
+    .drain(from: contributions, using: .sequential())
+precondition(storage[0] == 257)
+precondition(storage[5] == 95)

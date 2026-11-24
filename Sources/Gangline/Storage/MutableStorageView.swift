@@ -55,3 +55,33 @@ public struct MutableStorageView<let Rank: Int, Element>: Sendable {
         source.shape
     }
 }
+
+public extension Push {
+    /// Creates a sink that combines each incoming value with current storage.
+    ///
+    /// The sink has `storage.shape`. Each consumption reads that destination
+    /// once, calls `combining(current, incoming)`, then replaces the stored
+    /// element. The stored and incoming types may differ. Construction is lazy
+    /// and preserves the storage endpoints' ownership and lifetime behavior.
+    ///
+    /// If `combining` throws, that consumption performs no replacement write;
+    /// earlier updates and side effects of the combiner are not rolled back.
+    /// In particular, reading a reference does not copy its referenced object.
+    ///
+    /// Updates are not atomic. Conflicting accesses require synchronization or
+    /// an execution order that prevents overlap. Disjoint updates may execute
+    /// concurrently; repeated destinations may be updated with ordered serial
+    /// execution. No associativity or commutativity is required in that case.
+    /// See <doc:TerminalStorage> for storage and concurrent-access obligations.
+    @inlinable
+    init<Stored>(
+        into storage: MutableStorageView<Rank, Stored>,
+        combining: @Sendable @escaping (Stored, Element) throws(Failure) -> Stored
+    ) {
+        self.init(shape: storage.shape) { index, incoming throws(Failure) in
+            let current = storage.source.produce(at: index)
+            let updated = try combining(current, incoming)
+            storage.sink.consume(updated, at: index)
+        }
+    }
+}

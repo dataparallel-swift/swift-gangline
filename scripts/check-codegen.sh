@@ -112,6 +112,12 @@ VISIBLE_PIPELINE_IR="$(
 )"
 OPAQUE_PIPELINE_IR="$(extract_function gangline_codegen_opaque_pipeline)"
 SYNC_TERMINAL_IR="$(extract_mangled_function visibleSynchronousTerminaly)"
+COMBINING_UPDATE_IR="$(extract_mangled_function visibleCombiningUpdate)"
+DIRECT_UPDATE_IR="$(extract_mangled_function directCombiningUpdate)"
+COMBINING_SCATTER_IR="$(extract_mangled_function visibleCombiningScatter)"
+COMBINING_REPLACEMENT_IR="$(extract_mangled_function visibleCombiningReplacement)"
+COMBINING_REFERENCE_IR="$(extract_mangled_function visibleCombiningReferenceReplacement)"
+DIRECT_REFERENCE_IR="$(extract_mangled_function directReferenceReplacement)"
 ZIP_FOUR_IR="$(extract_mangled_function visibleZipFour)"
 ZIP_FIVE_IR="$(extract_mangled_function visibleZipFive)"
 ZIP_SIX_IR="$(extract_mangled_function visibleZipSix)"
@@ -181,6 +187,37 @@ if grep -Eq 'llvm\.memcpy|swift_allocObject|swift_retain|swift_release' <<<"${VI
 fi
 
 OPAQUE_INDIRECT_CALLS="$(grep -Ec 'call [^@]* %[[:alnum:]_.]+\(' <<<"${OPAQUE_PIPELINE_IR}" || true)"
+
+for updated in "${COMBINING_UPDATE_IR}" "${DIRECT_UPDATE_IR}" "${COMBINING_SCATTER_IR}"; do
+  [[ -n "${updated}" ]] || fail "combining update/control/scatter probe marker is missing"
+  if grep -Eq 'call [^@]* %[[:alnum:]_.]+\(|alloca|llvm\.memcpy|llvm\.memmove|swift_allocObject|swift_slowAlloc|swift_retain|swift_release' <<<"${updated}"; then
+    fail "combining update retained indirect calls, intermediate storage or closure ownership overhead"
+  fi
+  grep -Eq 'fadd (double|<[0-9]+ x double>)' <<<"${updated}" || fail "combining update did not expose its addition"
+  grep -Eq 'store (double|<[0-9]+ x double>)' <<<"${updated}" || fail "combining update did not expose its output write"
+done
+for operation in load store fadd; do
+  actual="$(grep -Ec "${operation} (double|<[0-9]+ x double>)" <<<"${COMBINING_UPDATE_IR}" || true)"
+  expected="$(grep -Ec "${operation} (double|<[0-9]+ x double>)" <<<"${DIRECT_UPDATE_IR}" || true)"
+  [[ "${actual}" == "${expected}" ]] || fail "combining update has different ${operation} counts from its direct loop control"
+done
+
+[[ -n "${COMBINING_REPLACEMENT_IR}" ]] || fail "combining replacement probe marker is missing"
+if grep -Eq '[[:space:]]load[[:space:]]|call [^@]* %[[:alnum:]_.]+\(|alloca|swift_allocObject|swift_slowAlloc|swift_retain|swift_release' <<<"${COMBINING_REPLACEMENT_IR}"; then
+  fail "numeric combining replacement retained its unused read or closure overhead"
+fi
+grep -Eq 'store double' <<<"${COMBINING_REPLACEMENT_IR}" || fail "numeric combining replacement lost its assignment"
+
+for replaced in "${COMBINING_REFERENCE_IR}" "${DIRECT_REFERENCE_IR}"; do
+  [[ -n "${replaced}" ]] || fail "reference replacement/control probe marker is missing"
+  if grep -Eq 'call [^@]* %[[:alnum:]_.]+\(|alloca|swift_allocObject|swift_slowAlloc' <<<"${replaced}"; then
+    fail "reference combining replacement retained closure overhead"
+  fi
+  for operation in 'load ptr' 'store ptr' 'call .*@swift_(retain|unknownObjectRetain)\(' 'call .*@swift_(release|unknownObjectRelease)\('; do
+    count="$(grep -Ec "${operation}" <<<"${replaced}" || true)"
+    [[ "${count}" == 1 ]] || fail "reference replacement must have one old-value load, store, retain and release, like its direct control"
+  done
+done
 
 for zipped in "${ZIP_FOUR_IR}" "${ZIP_FIVE_IR}" "${ZIP_SIX_IR}"; do
   [[ -n "${zipped}" ]] || fail "wide zip probe marker is missing"
@@ -287,6 +324,7 @@ printf '  visible pointwise pipeline: no indirect calls or closure allocation\n'
 printf '  zip arities four through six: mapped writes, no intermediate storage or closure overhead\n'
 printf '  contrazip/contramap arities four through six: component writes/auxiliary reads fused, no intermediate storage or closure overhead\n'
 printf '  synchronous terminal: visible output loop, no indirect calls or closure ownership overhead\n'
+printf '  combining sinks: fused update/scatter, direct-loop load/add/store counts; numeric unused read erased, reference replacement matches direct ownership counts\n'
 printf '  synchronous Array: %s\n' "${ARRAY_NOTE}"
 printf '  synchronous reductions: %s\n' "${REDUCTION_NOTE}"
 printf '  lazy axis reductions: visible rank-two/three folds and mapped writes, no closure overhead\n'

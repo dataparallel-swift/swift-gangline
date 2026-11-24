@@ -55,6 +55,15 @@ owner field in Gangline. Borrowed pointer adapters remain possible and do not
 gain retention merely by being paired. Storage identity and index mapping are
 semantic obligations: shape equality alone cannot establish them.
 
+`Push(into:combining:)` takes a paired view to construct a read-modify-write
+endpoint in Gangline. The resulting value is an ordinary Push: routing and
+backends need no storage capability generic or update policy. Construction
+requires both read and write capabilities, whereas a replacing Push requires
+only its consumer. The adapter composes existing endpoints without another
+owner, allocation or synchronization mechanism; Core's raw-buffer assignment
+primitive remains independent. Usage, failures and concurrency requirements
+belong in the Terminal Storage guide above.
+
 Endpoint sendability follows the captured `@Sendable` operation rather than an
 `Element: Sendable` constraint: producing or consuming a value locally is not
 the same operation as transferring that value between tasks. Raw pointer

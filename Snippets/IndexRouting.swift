@@ -50,10 +50,11 @@ func weightedHistogram() -> [Double] {
         .map { bin, weight in (Index(bin), weight) }
     var bins = [Double](repeating: 0, count: 3)
     bins.withUnsafeMutableBufferPointer { buffer in
-        let previous = Pull(from: UnsafeBufferPointer(buffer))
-        let accumulating = Push(into: buffer).contramap(with: previous) { weight, old in
-            old + weight
-        }
+        let storage = MutableStorageView(
+            source: Pull(from: UnsafeBufferPointer(buffer)),
+            sink: Push(into: buffer)
+        )
+        let accumulating = Push(into: storage, combining: +)
         let routed = scatter(into: accumulating, shape: contributions.shape)
         routed.drain(from: contributions, using: .sequential())
     }

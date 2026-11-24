@@ -215,6 +215,11 @@ these are visible synchronous pipelines, not a claim about opaque or Par fusion.
 Matching contrazip probes require four through six component writes, and
 contramap probes require three through five auxiliary reads to fuse into the
 final mapped write under the same no-storage/no-closure gate.
+View-based combining sinks must expose their update and serial scatter loops
+without closure overhead. Numeric update operation counts match a direct loop;
+replacement combiners erase the unused numeric read and match direct reference
+assignment's old-value load, store and ownership counts. These gates do not
+measure throughput or claim fusion through opaque endpoints.
 External consumer checks also compile and execute the production radiation
 spelling with one gathered and five aligned SIMD sources and an ordinary
 six-parameter mapping closure. Rank-two/three lazy

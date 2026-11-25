@@ -470,6 +470,54 @@ private func runSerialTreeControl(_ input: Buffer<Double>, scratch: Buffer<Doubl
 }
 
 @inline(never)
+private func runSerialShapedReduction<let Rank: Int>(
+    _ shape: Shape<Rank>,
+    input: Buffer<Double>,
+    scratch: Buffer<Double>,
+    output: Buffer<Double>,
+    strategy: ReduceAllStrategy
+) -> Double {
+    let storage = MutableStorageView(
+        source: Pull(from: UnsafeBufferPointer(scratch.value)), sink: Push(into: scratch.value)
+    )
+    Pull(shape: shape, from: UnsafeBufferPointer(input.value)).reduceAll(
+        0, +,
+        into: Push(shape: Shape(), into: output.value),
+        scratch: storage,
+        strategy: strategy,
+        using: .sequential()
+    )
+    return output.value[0]
+}
+
+private func makeShapedReductionBenchmarks<let Rank: Int>(
+    _ shape: Shape<Rank>,
+    chunks: Int
+) -> [Benchmark] {
+    let input = Buffer(repeating: 0.0, count: shape.size)
+    for offset in input.value.indices {
+        input.value[offset] = Double(offset % 19)
+    }
+    let expected = input.value.reduce(0, +)
+    let output = Buffer(repeating: 0.0, count: 1)
+    let variants: [(String, ReduceAllStrategy)] = [("chunks", .chunked(chunkCount: chunks)), ("tree", .tree)]
+    return variants.flatMap { name, strategy in
+        let scratch = Buffer(repeating: 0.0, count: strategy.scratchCount(for: shape.size))
+        let prefix = "reduction shaped / \(Rank)D / \(name)"
+        return [
+            Benchmark(name: "\(prefix) / library", elementCount: shape.size, expected: expected) {
+                runSerialShapedReduction(shape, input: input, scratch: scratch, output: output, strategy: strategy)
+            },
+            Benchmark(name: "\(prefix) / control", elementCount: shape.size, expected: expected) {
+                strategy == .tree
+                    ? runSerialTreeControl(input, scratch: scratch)
+                    : runSerialChunkControl(input, partials: scratch, chunks: chunks)
+            },
+        ]
+    }
+}
+
+@inline(never)
 private func runTreeReduction<B: SynchronousBackend>(
     count: Int,
     scratch: UnsafeMutableBufferPointer<Double>,
@@ -1377,27 +1425,27 @@ private func makeBenchmarks(configuration: Configuration) -> [Benchmark] {
         ])
     }
 
+    let rectangle = Shape(configuration.rank2Side - 3, configuration.rank2Side + 5)
+    let volume = Shape(
+        configuration.rank3Shape.extent[0] - 3,
+        configuration.rank3Shape.extent[1] + 5,
+        configuration.rank3Shape.extent[2] + 1
+    )
     benchmarks.append(contentsOf: makeIndexBenchmarks(
-        rows: configuration.rank2Side - 3,
-        columns: configuration.rank2Side + 5,
-        shape: Shape(
-            configuration.rank3Shape.extent[0] - 3,
-            configuration.rank3Shape.extent[1] + 5,
-            configuration.rank3Shape.extent[2] + 1
-        ),
+        rows: rectangle.extent[0],
+        columns: rectangle.extent[1],
+        shape: volume,
         taskCount: processorCount
     ))
     benchmarks.append(contentsOf: makeAxisReductionBenchmarks(
-        rows: configuration.rank2Side - 3,
-        columns: configuration.rank2Side + 5,
-        shape: Shape(
-            configuration.rank3Shape.extent[0] - 3,
-            configuration.rank3Shape.extent[1] + 5,
-            configuration.rank3Shape.extent[2] + 1
-        ),
+        rows: rectangle.extent[0],
+        columns: rectangle.extent[1],
+        shape: volume,
         taskCount: processorCount
     ))
     benchmarks.append(contentsOf: makeSegmentedReductionBenchmarks(count: configuration.rank1Count, taskCount: processorCount))
+    benchmarks.append(contentsOf: makeShapedReductionBenchmarks(rectangle, chunks: processorCount))
+    benchmarks.append(contentsOf: makeShapedReductionBenchmarks(volume, chunks: processorCount))
     return benchmarks
 }
 

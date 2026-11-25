@@ -66,6 +66,32 @@ struct ReduceAllStrategyTests {
         )
         #expect(output[0] == expected)
     }
+
+    @Test(
+        arguments: [Shape(3, 3, 3), Shape(3, 3, 1)],
+        [ReduceAllStrategy.tree] + (1 ... 27).map { .chunked(chunkCount: $0) }
+    )
+    func oddRowBoundariesPreserveGrouping(shape: Shape<3>, strategy: ReduceAllStrategy) async {
+        let width = shape.extent[2]
+        let flat = Pull(from: (0 ..< shape.size).map(String.init))
+        let volume = Pull<3, Never, String>(shape: shape) { index in
+            let row = index[0] * 3 + index[1]
+            return String(row * width + index[2])
+        }
+        let required = strategy.scratchCount(for: shape.size)
+        let scratch = TestStorage(repeating: "unused", count: required).view(shape: Shape(required))
+        let result = TestStorage(repeating: "unset", count: 1)
+        let sink = result.view(shape: Shape()).sink
+        let combine: @Sendable (String, String) -> String = { "(\($0),\($1))" }
+        flat.reduceAll("s", combine, into: sink, scratch: scratch, strategy: strategy, using: .sequential())
+        let expected = result[0]
+        result[0] = "unset"
+        volume.reduceAll("s", combine, into: sink, scratch: scratch, strategy: strategy, using: .sequential())
+        #expect(result[0] == expected)
+        result[0] = "unset"
+        await volume.reduceAll("s", combine, into: sink, scratch: scratch, strategy: strategy, using: ReferenceTaskGroupBackend())
+        #expect(result[0] == expected)
+    }
 }
 
 @Suite("Chunk reduction")

@@ -43,6 +43,21 @@ struct SequentialTests {
         #expect(seen.withLock { $0 } == [0, 1, 2, 10, 11, 12])
     }
 
+    @Test func visitsVolumeInRowMajorOrder() {
+        let seen = Mutex<[Index<3>]>([])
+
+        Seq<Never>.parallelFor(Shape(2, 3, 4)) { index in
+            seen.withLock { $0.append(index) }
+        }
+
+        let expected = (0 ..< 2).flatMap { first in
+            (0 ..< 3).flatMap { middle in
+                (0 ..< 4).map { Index(first, middle, $0) }
+            }
+        }
+        #expect(seen.withLock { $0 } == expected)
+    }
+
     @Test func completesCancelledTaskWithoutShieldingBodies() async {
         let (wasCancelled, visits, cancelledVisits) = await Task.detached {
             withUnsafeCurrentTask { task in

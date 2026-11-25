@@ -112,6 +112,8 @@ VISIBLE_PIPELINE_IR="$(
 )"
 OPAQUE_PIPELINE_IR="$(extract_function gangline_codegen_opaque_pipeline)"
 SYNC_TERMINAL_IR="$(extract_mangled_function visibleSynchronousTerminaly)"
+RANK_TWO_DRAIN_IR="$(extract_mangled_function visibleRankTwoDrain)"
+RANK_ONE_DECODE_IR="$(extract_mangled_function visibleRankOneDecode)"
 COMBINING_UPDATE_IR="$(extract_mangled_function visibleCombiningUpdate)"
 DIRECT_UPDATE_IR="$(extract_mangled_function directCombiningUpdate)"
 COMBINING_SCATTER_IR="$(extract_mangled_function visibleCombiningScatter)"
@@ -261,6 +263,19 @@ if ! grep -Eq 'store (double|<[0-9]+ x double>)' <<<"${SYNC_TERMINAL_IR}"; then
   fail "the synchronous terminal did not expose its output loop"
 fi
 
+[[ -n "${RANK_ONE_DECODE_IR}" ]] || fail "rank-one decode probe marker is missing"
+if grep -Eq '[[:space:]](sdiv|udiv|srem|urem)[[:space:]]|call .*delinearize' <<<"${RANK_ONE_DECODE_IR}"; then
+  fail "rank-one decode did not eliminate the outermost division"
+fi
+
+[[ -n "${RANK_TWO_DRAIN_IR}" ]] || fail "rank-two synchronous drain probe marker is missing"
+RANK_TWO_NOTE='vectorisation not asserted on this target'
+if grep -Eq '^target triple = "aarch64[^"]*-linux-' "${IR_PATH}"; then
+  grep -Eq 'fadd <[0-9]+ x float>' <<<"${RANK_TWO_DRAIN_IR}" || fail "rank-two synchronous drain lost its vectorised addition"
+  grep -Eq 'store <[0-9]+ x float>' <<<"${RANK_TWO_DRAIN_IR}" || fail "rank-two synchronous drain lost its vectorised store"
+  RANK_TWO_NOTE='vectorised checked load/add/store loop'
+fi
+
 ARRAY_IR="${SYNC_ARRAY_IR}"
 ARRAY_NOTE='one final buffer allocation, no scratch, element move or closure overhead'
 if swiftc --version | grep -Eq 'Swift version 6\.2\.'; then
@@ -325,6 +340,7 @@ printf '  visible pointwise pipeline: no indirect calls or closure allocation\n'
 printf '  zip arities four through six: mapped writes, no intermediate storage or closure overhead\n'
 printf '  contrazip/contramap arities four through six: component writes/auxiliary reads fused, no intermediate storage or closure overhead\n'
 printf '  synchronous terminal: visible output loop, no indirect calls or closure ownership overhead\n'
+printf '  index conversion: no rank-one division; rank-two synchronous drain: %s\n' "${RANK_TWO_NOTE}"
 printf '  combining sinks: fused update/scatter, direct-loop load/add/store counts; numeric unused read erased, reference replacement matches direct ownership counts\n'
 printf '  synchronous Array: %s\n' "${ARRAY_NOTE}"
 printf '  synchronous reductions: %s\n' "${REDUCTION_NOTE}"

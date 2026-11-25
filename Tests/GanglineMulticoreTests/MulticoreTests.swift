@@ -20,6 +20,10 @@ import GanglineTestKit
 import Synchronization
 import Testing
 
+private enum ChunkTraversalFailure: Error, Equatable {
+    case stopped
+}
+
 @Suite("Multicore backend")
 struct MulticoreTests {
     @Test(
@@ -80,6 +84,24 @@ struct MulticoreTests {
 
         let overlap = observedOverlap.load(ordering: .relaxed)
         #expect(!overlap)
+    }
+
+    @Test func bodyFailureStopsOnlyItsPartialRowChunk() async {
+        let visits = Atomic<UInt16>(0)
+        let shape = Shape(3, 5)
+        await #expect(throws: ChunkTraversalFailure.stopped) {
+            try await Par<ChunkTraversalFailure>.parallelFor(
+                shape, with: MulticoreContext(maximumTaskCount: 4)
+            ) { index throws(ChunkTraversalFailure) in
+                let offset = shape.linearize(index)
+                visits.bitwiseOr(1 << offset, ordering: .relaxed)
+                if offset == 6 {
+                    throw .stopped
+                }
+            }
+        }
+        // The failing chunk owns 4..<8; all other chunks still complete.
+        #expect(visits.load(ordering: .relaxed) == 0x7F7F)
     }
 
     @Test func contextRequiresAPositiveMaximumTaskCount() async {

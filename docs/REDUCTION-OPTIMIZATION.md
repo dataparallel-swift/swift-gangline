@@ -2,12 +2,71 @@
 
 The historical names `reduceTree` and `reduceChunks` below now correspond to
 `reduceAll(..., strategy: .tree, ...)` and
-`reduceAll(..., strategy: .chunked(chunkCount: k), ...)`. The algorithm bodies
-and grouping are unchanged; the strategy also supplies `scratchCount(for:)`.
+`reduceAll(..., strategy: .chunked(chunkCount: k), ...)`. The rename left
+grouping unchanged; the strategy also supplies `scratchCount(for:)`.
 
 > Subsequent client-adapter specialisation removes the earlier full-program
 > chunk gap. Measurements below precede that change; see the follow-up at the
 > end before interpreting them as current limits of the upstream implementation.
+
+## Counted rows in chunked reductions
+
+The `reduction shaped /` cases use rank-two and rank-three raw-buffer Pulls
+with asymmetric, odd-width shapes. The serial library and flat-buffer loops
+use identical grouping, initial values and scratch layout. Inputs and working
+buffers are preallocated, and every timed result is checked against an exact
+integer-valued sum. Run them with:
+
+```sh
+scripts/run-benchmarks-linux.sh --filter 'reduction shaped /' --samples 31
+```
+
+On Noble AArch64 the following are median ns/element, across three process
+medians of 31 samples. The baseline uses the original traversal; the intermediate had the
+checked decoder and Seq traversal changes but not the counted chunk fold.
+This table captures the initial counted fold; the local-loop recheck follows.
+
+| Swift | Chunked input | Clean | Decoder/Seq only | Counted fold | Flat control |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 6.2.4 | 2D | 1.032 | 0.831 | 0.584 | 0.574 |
+| 6.2.4 | 3D | 1.674 | 1.621 | 1.237 | 0.569 |
+| 6.3.3 | 2D | 1.070 | 0.897 | 0.582 | 0.572 |
+| 6.3.3 | 3D | 2.110 | 1.822 | 0.589 | 0.569 |
+| 6.4.0 | 2D | 1.992 | 2.000 | 0.556 | 0.573 |
+| 6.4.0 | 3D | 2.387 | 2.234 | 1.691 | 0.580 |
+
+The fold decodes each chunk's start once and carries between counted row runs
+instead of decoding every offset. It keeps the original chunk boundaries,
+left-to-right grouping and checked endpoints. A separate trial reused each
+tree pair's first coordinate to avoid a second decode. It helped some 3D
+cases but regressed the 2D tree on 6.2.4 and 6.3.3; the existing tree
+implementation was retained. Timing alone does not identify the cause of the
+remaining 6.4.0 gaps.
+
+The helper takes explicit chunk bounds and keeps a direct ordinal path at rank
+one. In focused alternating Swift 6.2.4 runs, a first refactor measured 0.622
+against a 0.586 ns/element baseline; the direct path measured 0.583 against
+0.577 in a second run. The raw loop was about 0.579 in each run.
+
+### Local row loop
+
+The implementation now keeps traversal inside the chunk fold rather than
+calling a Core callback helper. Alternating old and new release binaries on
+the same Noble host gave the following medians of three 31-sample processes
+(ns/element). The matched flat control is from the local-loop binary.
+
+| Swift | Input | Core helper | Local loop | Flat control |
+| --- | --- | ---: | ---: | ---: |
+| 6.2.4 | 2D | 0.522 | 0.542 | 0.522 |
+| 6.2.4 | 3D | 1.074 | 1.099 | 0.506 |
+| 6.3.3 | 2D | 0.519 | 0.527 | 0.504 |
+| 6.3.3 | 3D | 0.521 | 0.517 | 0.501 |
+| 6.4.0 | 2D | 0.551 | 0.535 | 0.522 |
+| 6.4.0 | 3D | 1.561 | 0.531 | 0.510 |
+
+Moving the loop did not change grouping, partitions or checked indexing.
+The Swift 6.4.0 rank-three result was near the control in this fixture after
+the rewrite. This is not evidence of general endpoint fusion on 6.4.
 
 ## Method
 

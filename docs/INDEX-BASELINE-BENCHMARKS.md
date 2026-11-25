@@ -140,3 +140,70 @@ alternating fresh processes. Compare absolute ns/element and the raw controls
 as drift indicators. Inspect IR/capture/calling-convention differences even
 when timing noise masks a change. Adding an axis fold is separate work;
 it is not required to make this comparison.
+
+## Counted Seq traversal (2026-11-25)
+
+Compared the original traversal with the same benchmarks using counted
+outermost and innermost loops in Seq and a shorter checked `Shape.delinearize`.
+Both release executables used stock Swift 6.3.3 on Noble AArch64 under Podman.
+The figures are medians of three process medians, 31 samples per process, with
+baseline and candidate processes alternated after both builds completed.
+
+| Seq case | Baseline library | Candidate library | Baseline raw | Candidate raw |
+| --- | ---: | ---: | ---: | ---: |
+| 2D coordinates | 1.035 | 0.301 | 0.425 | 0.431 |
+| 2D routing | 1.165 | 0.310 | 0.388 | 0.487 |
+| 3D coordinates | 1.541 | 0.557 | 0.559 | 0.560 |
+| 3D routing | 1.637 | 0.623 | 0.575 | 0.580 |
+
+All values are ns/element. The unchanged 2D routing raw control moved between
+binaries, so its ratio is not a precise measure of abstraction overhead. The
+Seq library gain persists when comparing the absolute timings. Par's traversal
+was unchanged; these runs do not establish a parallel gain.
+
+A separate cross-module codegen fixture checks a rank-two buffer load, add and
+store using checked indexing. Stock Swift 6.2.4, 6.3.3 and 6.4.0 emit a vector
+loop on Linux AArch64. This gate is deliberately target-specific; it does not
+assert vectorisation for arbitrary routing workloads or other architectures.
+
+### Supported-toolchain follow-up
+
+The completed traversal comparison used the same shapes, controls and task count
+on all three Noble toolchains. Each cell is the **library / raw time ratio**,
+from the original traversal to the retained Seq/decoder/chunked-fold changes, using
+three process medians of 31 samples each. Smaller is faster.
+
+| Case | Swift 6.2.4 | Swift 6.3.3 | Swift 6.4.0 |
+| --- | ---: | ---: | ---: |
+| 2D coordinates, Seq | 2.42 → 0.76 | 2.42 → 0.76 | 2.42 → 0.73 |
+| 2D routing, Seq | 2.91 → 0.82 | 3.04 → 0.82 | 3.01 → 0.83 |
+| 3D coordinates, Seq | 2.78 → 2.31 | 2.88 → 1.00 | 2.81 → 1.00 |
+| 3D routing, Seq | 2.82 → 2.51 | 2.79 → 1.07 | 2.85 → 1.08 |
+| 2D coordinates, Par | 4.02 → 4.13 | 4.24 → 4.23 | 4.12 → 4.26 |
+| 2D routing, Par | 8.32 → 8.49 | 6.78 → 7.19 | 8.22 → 8.41 |
+| 3D coordinates, Par | 3.43 → 3.49 | 3.56 → 3.63 | 3.55 → 3.58 |
+| 3D routing, Par | 8.18 → 8.86 | 8.42 → 8.42 | 8.20 → 8.87 |
+
+The Par loop is unchanged in the retained build. A trial that visited counted
+rows inside each existing chunk did not show a consistent gain: compared with
+the decoder/Seq-only baseline, medians ranged from about 6% faster to 9%
+slower across the twelve Par cases. Neither these timings nor the Seq gains
+establish that the TaskGroup producer/consumer calls are fused. See the
+[shaped reduction results](REDUCTION-OPTIMIZATION.md#counted-rows-in-chunked-reductions).
+
+### Recursive coordinate conversion probe
+
+Cross-module release IR on Noble AArch64 showed that the shipped
+`Shape.delinearize` body was fully unrolled for ranks one through three on
+Swift 6.2.4, 6.3.3 and 6.4.0. The rank-three body remained out of line at the
+probe call site on 6.2.4 and 6.3.3. Unrolling the body and inlining it into a
+caller are separate decisions.
+
+In matched compact fixtures with the same checks and `@inline(__always)`,
+the rank-three iterative decoder and rank-two/three iterative encoders all
+became straight-line scalar code on the three compilers. Runtime-axis
+recursion specialised away on 6.2.4 but retained recursive calls on 6.3.3
+and 6.4.0; the rank-three recursive decoder also retained stack storage.
+Rank-one/two recursive decoding simplified on all three. This was a
+codegen comparison, not a throughput benchmark. No recursive implementation
+was adopted.

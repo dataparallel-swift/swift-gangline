@@ -48,17 +48,38 @@ public struct Seq<BodyFailure: Error>: SynchronousBackend {
             return
         }
 
-        var ix = Index<Rank>(repeating: 0)
-        for _ in 0 ..< shape.size {
-            try body(ix)
-            var d = Rank - 1
-            while d >= 0 {                    // carry-propagating increment (row-major: last axis fastest)
-                ix[d] += 1
-                if ix[d] < shape.extent[d] {
+        // A positive size also lets the compiler eliminate the invariant
+        // nonempty-shape check from inlined, checked indexing.
+        guard shape.size > 0 else { return }
+        var index = Index<Rank>(repeating: 0)
+        if Rank == 0 {
+            try body(index)
+            return
+        }
+
+        let inner = Rank - 1
+        let width = shape.extent[inner]
+        for first in 0 ..< shape.extent[0] {
+            index[0] = first
+            while true {
+                for column in 0 ..< width {
+                    index[inner] = column
+                    try body(index)
+                }
+
+                // Carry only across the axes between the two counted loops.
+                var axis = inner - 1
+                while axis > 0 {
+                    index[axis] += 1
+                    if index[axis] < shape.extent[axis] {
+                        break
+                    }
+                    index[axis] = 0
+                    axis -= 1
+                }
+                if axis == 0 {
                     break
                 }
-                ix[d] = 0
-                d -= 1
             }
         }
     }

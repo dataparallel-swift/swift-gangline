@@ -69,6 +69,18 @@ public func visibleSynchronousTerminal(_ output: UnsafeMutablePointer<Double>, _
     source.drain(into: UnsafeMutableBufferPointer(start: output, count: count), using: .sequential())
 }
 
+public func visibleRankTwoDrain(
+    _ shape: Shape<2>,
+    _ input: UnsafeBufferPointer<Float>,
+    _ output: UnsafeMutableBufferPointer<Float>
+) {
+    Pull(shape: shape, from: input).map { $0 + 1 }.drain(into: output, using: .sequential())
+}
+
+public func visibleRankOneDecode(_ shape: Shape<1>, _ offset: Int) -> Int {
+    shape.delinearize(offset)[0]
+}
+
 public func visibleCombiningUpdate(
     _ input: UnsafeBufferPointer<Double>,
     _ output: UnsafeMutableBufferPointer<Double>

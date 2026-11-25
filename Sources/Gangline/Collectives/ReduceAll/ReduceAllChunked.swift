@@ -50,17 +50,7 @@ extension Pull where Element: Sendable {
                 // Quotient/remainder partitioning stays in bounds even at Int.max.
                 let start = chunk * size + min(chunk, remainder)
                 let end = start + size + (chunk < remainder ? 1 : 0)
-                var sourceIndex = shape.delinearize(start)
-                var partial = try produce(at: sourceIndex)
-                for offset in start + 1 ..< end {
-                    if Rank == 1 {
-                        sourceIndex[0] = offset
-                    } else {
-                        sourceIndex = shape.delinearize(offset)
-                    }
-                    partial = try combining(partial, produce(at: sourceIndex))
-                }
-                scratch.sink.consume(partial, at: index)
+                try scratch.sink.consume(_foldChunk(from: start, to: end, combining), at: index)
             }
         }
         try await B.parallelFor(Shape(), with: context) { index throws(Failure) in
@@ -98,17 +88,7 @@ extension Pull where Element: Sendable {
                 let chunk = index[0]
                 let start = chunk * size + min(chunk, remainder)
                 let end = start + size + (chunk < remainder ? 1 : 0)
-                var sourceIndex = shape.delinearize(start)
-                var partial = try produce(at: sourceIndex)
-                for offset in start + 1 ..< end {
-                    if Rank == 1 {
-                        sourceIndex[0] = offset
-                    } else {
-                        sourceIndex = shape.delinearize(offset)
-                    }
-                    partial = try combining(partial, produce(at: sourceIndex))
-                }
-                scratch.sink.consume(partial, at: index)
+                try scratch.sink.consume(_foldChunk(from: start, to: end, combining), at: index)
             }
         }
         try B.parallelFor(Shape(), with: context) { index throws(Failure) in
@@ -122,5 +102,56 @@ extension Pull where Element: Sendable {
             }
             try output.consume(result, at: index)
         }
+    }
+
+    @inlinable
+    @inline(__always)
+    func _foldChunk(
+        from start: Int,
+        to end: Int,
+        _ combining: (Element, Element) throws(Failure) -> Element
+    ) throws(Failure) -> Element {
+        let next = start + 1
+        if Rank == 1 {
+            // The partition supplies an in-domain ordinal.
+            var index = Index<Rank>(repeating: 0)
+            index[0] = start
+            var partial = try produce(at: index)
+            for offset in next ..< end {
+                index[0] = offset
+                partial = try combining(partial, produce(at: index))
+            }
+            return partial
+        }
+        var index = shape.delinearize(start)
+        var partial = try produce(at: index)
+        guard next < end else { return partial }
+
+        let inner = Rank - 1
+        let width = shape.extent[inner]
+        var lower = index[inner] + 1
+        var remaining = end - next
+        while remaining > 0 {
+            // Only the initial and final rows need not span the full width.
+            let rowCount = min(remaining, width - lower)
+            for column in lower ..< lower + rowCount {
+                index[inner] = column
+                partial = try combining(partial, produce(at: index))
+            }
+            remaining -= rowCount
+            if remaining > 0 {
+                lower = 0
+                var axis = inner - 1
+                while axis >= 0 {
+                    index[axis] += 1
+                    if index[axis] < shape.extent[axis] {
+                        break
+                    }
+                    index[axis] = 0
+                    axis -= 1
+                }
+            }
+        }
+        return partial
     }
 }

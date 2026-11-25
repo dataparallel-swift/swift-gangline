@@ -159,10 +159,13 @@ public struct Shape<let Rank: Int>: Sendable {
 
         var remainder = linear
         var index = Index<Rank>(repeating: 0)
-        for d in (0 ..< Rank).reversed() {
+        guard Rank > 0 else { return index }
+        for d in (1 ..< Rank).reversed() {
             index[d] = remainder % extent[d]
             remainder /= extent[d]
         }
+        // A valid linear offset leaves a remainder smaller than extent[0].
+        index[0] = remainder
         return index
     }
 

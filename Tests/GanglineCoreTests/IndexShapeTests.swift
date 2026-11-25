@@ -171,6 +171,9 @@ struct IndexShapeTests {
         #expect(last[0] == 1)
         #expect(last[1] == 2)
         #expect(last[2] == 3)
+
+        #expect(Shape(Int.max).delinearize(Int.max - 1) == Index(Int.max - 1))
+        #expect(Shape(Int.max / 2, 2).delinearize(Int.max - 2) == Index(Int.max / 2 - 1, 1))
     }
 
     @Test func negativeExtentsFailPrecondition() async {

@@ -317,6 +317,7 @@ for routed in "${ROUTING_IR}" "${VALUE_SCATTER_IR}" "${BROADCAST_IR}"; do
 done
 
 SWIFT_SCRATCH_PATH="${SCRATCH_PATH}/index-workloads" bash "${ROOT_DIR}/scripts/check-index-codegen.sh"
+bash "${ROOT_DIR}/scripts/check-slot-lock-codegen.sh" "${BIN_PATH}" "${SCRATCH_PATH}/slot-locks"
 printf 'codegen checks passed\n'
 printf '  Index<2>: scalarized in visible and opaque cross-module calls\n'
 printf '  Index ranks zero/one/three: erased or scalar opaque-call arguments, no aggregate storage\n'

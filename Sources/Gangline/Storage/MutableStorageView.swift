@@ -14,7 +14,7 @@
 
 import GanglineCore
 
-/// Paired reads and replacing writes over the same initialized logical storage.
+/// Paired reads and replacing writes over the same initialised logical storage.
 ///
 /// Copies share the endpoints; they do not copy storage or establish exclusive
 /// access. `Sendable` permits transferring the endpoints, not arbitrary
@@ -25,15 +25,15 @@ public struct MutableStorageView<let Rank: Int, Element>: Sendable {
     /// Reads the current contents, not a snapshot.
     public let source: Pull<Rank, Never, Element>
 
-    /// Replaces an initialized element at the corresponding source index.
+    /// Replaces an initialised element at the corresponding source index.
     public let sink: Push<Rank, Never, Element>
 
     /// Pairs endpoints with identical shapes and matching storage mappings.
     ///
     /// Shape equality is checked. The caller must ensure that both endpoints
-    /// address the same initialized logical storage: a completed write at an
+    /// address the same initialised logical storage: a completed write at an
     /// index must be visible to a subsequent read at that index. Endpoint
-    /// factories supply ownership; this initializer does not extend borrowed
+    /// factories supply ownership; this initialiser does not extend borrowed
     /// storage lifetimes or verify storage identity.
     @inlinable
     public init(
@@ -62,16 +62,18 @@ public extension Push {
     /// The sink has `storage.shape`. Each consumption reads that destination
     /// once, calls `combining(current, incoming)`, then replaces the stored
     /// element. The stored and incoming types may differ. Construction is lazy
-    /// and preserves the storage endpoints' ownership and lifetime behavior.
+    /// and preserves the storage endpoints' ownership and lifetime behaviour.
     ///
     /// If `combining` throws, that consumption performs no replacement write;
     /// earlier updates and side effects of the combiner are not rolled back.
     /// In particular, reading a reference does not copy its referenced object.
     ///
-    /// Updates are not atomic. Conflicting accesses require synchronization or
+    /// Updates are not atomic. Conflicting accesses require synchronisation or
     /// an execution order that prevents overlap. Disjoint updates may execute
     /// concurrently; repeated destinations may be updated with ordered serial
     /// execution. No associativity or commutativity is required in that case.
+    /// Wrap with ``Push/synchronized(using:)`` before scatter routing when
+    /// concurrent destinations may repeat; see <doc:SynchronizedUpdates>.
     /// See <doc:TerminalStorage> for storage and concurrent-access obligations.
     @inlinable
     init<Stored>(

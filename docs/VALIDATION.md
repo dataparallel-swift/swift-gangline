@@ -220,6 +220,10 @@ without closure overhead. Numeric update operation counts match a direct loop;
 replacement combiners erase the unused numeric read and match direct reference
 assignment's old-value load, store and ownership counts. These gates do not
 measure throughput or claim fusion through opaque endpoints.
+The nested `check-slot-lock-codegen.sh` gate qualifies public atomic-cell and
+bitmap lock scopes and synchronised Push drains against separate raw controls.
+It requires visible acquire/update/release operations and rejects per-loop ARC,
+allocation and indirect calls; owner retention around an entire drain is allowed.
 External consumer checks also compile and execute the production radiation
 spelling with one gathered and five aligned SIMD sources and an ordinary
 six-parameter mapping closure. Rank-two/three lazy

@@ -64,6 +64,19 @@ owner, allocation or synchronization mechanism; Core's raw-buffer assignment
 primitive remains independent. Usage, failures and concurrency requirements
 belong in the Terminal Storage guide above.
 
+LockTable adds a separate scoped exclusion capability in Gangline. The Push
+adapter wraps consumption rather than changing its element type, storage view,
+scatter or backend. Destination-first composition keeps lock identity separate
+from contribution routing. Concrete CPU owners allocate stable noncopyable
+atomic cells or bitmap words once; captured handles share that allocation.
+AtomicLockTable stores one byte or native word per logical slot at an explicit
+stride. BitmapLockTable stores one bit per slot, with an explicit stride between
+native words. No per-update allocation or synchronisation policy enters Core.
+Each scoped owner operation explicitly extends its lifetime through the final
+unlock, including when a callback discards the caller's last reference.
+The ownership, mapping, failure and concurrency usage contracts belong in
+[Synchronised Updates](../Sources/Gangline/Gangline.docc/Articles/SynchronizedUpdates.md).
+
 Endpoint sendability follows the captured `@Sendable` operation rather than an
 `Element: Sendable` constraint: producing or consuming a value locally is not
 the same operation as transferring that value between tasks. Raw pointer

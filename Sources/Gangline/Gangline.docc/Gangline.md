@@ -36,7 +36,14 @@ a pipeline.
 - <doc:CombinatorReference>
 - <doc:FusionAndExecution>
 - <doc:TerminalStorage>
+- <doc:SynchronizedUpdates>
 - <doc:Reductions>
 - ``MutableStorageView``
 - ``Segments``
 - ``ReduceAllStrategy``
+
+### Synchronisation
+
+- ``LockTable``
+- ``AtomicLockTable``
+- ``BitmapLockTable``

@@ -114,3 +114,22 @@ workloads and assert their synchronous pipelines remain fused. See the
 [Index baselines](../docs/INDEX-BASELINE-BENCHMARKS.md) and
 [accessor investigation](../docs/INDEX-WRAPPER-ABLATIONS.md) for the motivating
 regression, controls and measured alias/wrapper comparisons.
+
+## Slot-Lock Probe
+
+`scripts/probe-slot-locks.sh` runs a standalone CPU lock-storage experiment;
+on macOS, pass `--native` to measure the host rather than the Noble container.
+It compares compact/padded byte, word and bitmap locks, independent versus shared
+destinations, and separate versus densely packed protected values. `--smoke`
+checks results with short runs, `--reverse` reverses case order, `--log PATH`
+retains output, and `--sanitize address|thread` qualifies the probe's raw storage.
+`--composition` compares matched raw controls with scoped and Push updates through
+the public AtomicLockTable and BitmapLockTable. `--tests` runs the root lock-table
+suite and a separate standard-Mutex substitution control; `--codegen` checks
+optimised cross-module loops. Only the raw control module enables testable access;
+the public protocol and providers are exercised with ordinary release visibility.
+The standard-Mutex substitution control has a narrow Linux TSan exclusion for an upstream runtime issue. Current usage belongs in
+[Synchronised Updates](../Sources/Gangline/Gangline.docc/Articles/SynchronizedUpdates.md).
+The [public lock-table measurements](../docs/LOCK-TABLE-BENCHMARKS.md) compare
+bitmap word sharing, padding and the matched scoped/Push paths.
+None of these CPU measurements qualifies GPU progress.

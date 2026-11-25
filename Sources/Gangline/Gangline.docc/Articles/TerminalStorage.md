@@ -166,6 +166,10 @@ endpoint neither initializes nor clears storage.
 > objects. Replacing a sequential backend with a concurrent one does not make
 > repeated destinations safe.
 
+Use ``Push/synchronized(using:)`` with an explicit ``LockTable`` to protect the
+destination before scatter routing. <doc:SynchronizedUpdates> shows parallel
+updates and explains lock layout, ordering and aliasing responsibilities.
+
 The combiner throws the sink's typed `Failure`. If it throws, that consumption
 does not call the replacing sink. Earlier writes remain, and combiner side
 effects are not rolled back. In particular, a current value containing a

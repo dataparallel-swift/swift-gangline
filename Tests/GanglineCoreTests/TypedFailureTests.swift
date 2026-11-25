@@ -185,7 +185,7 @@ struct TypedFailureTests {
         }
         let buffer = UnsafeMutableBufferPointer<Int>.allocate(capacity: 3)
         defer {
-            // Int is BitwiseCopyable, so partially initialized storage needs no destruction.
+            // Int is BitwiseCopyable, so partially initialised storage needs no destruction.
             buffer.deallocate()
         }
 

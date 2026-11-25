@@ -4,7 +4,7 @@ This focused document preserves the historical task-boundary experiments and tec
 model. Local task tracking owns live status, next experiments and open decisions;
 this document owns the durable technical evidence. Measurements below are
 machine-local historical evidence, not current validation. The adapter has a
-separate isolated Par vectorization fixture.
+separate isolated Par vectorisation fixture.
 
 ## Goal
 
@@ -13,7 +13,7 @@ There are two related but distinct indirect-call boundaries.
 ### 1. Backend element callback
 
 `Par.parallelFor` receives an escaping element body and invokes it from each
-child task's loop. The current optimized code retains a body callback on every
+child task's loop. The current optimised code retains a body callback on every
 element.
 
 The benchmark pair is:
@@ -75,9 +75,9 @@ relative paths, not portable thresholds.
 | Direct pointwise `Par.parallelFor`, 16 chunks | 0.22 ns/element | Backend element-callback cost |
 | Equivalent hand-written task group | 0.085 ns/element | Backend comparison target |
 | Plain captured element/index closure | 0.13-0.14 ns/element | An escaping closure alone is not sufficient to cause the large gap |
-| Buffer `Pull` constructed inside each child | About 0.12 ns/element | Reconstructing the producer after the task boundary restores specialization |
-| Manually flattened four-closure chain | About 0.13 ns/element | A visible closure chain can be optimized in the child |
-| Four-map `Pull` built outside each child | 1.8-2.1 ns/element | Nested stored producer graphs amplify the missed specialization |
+| Buffer `Pull` constructed inside each child | About 0.12 ns/element | Reconstructing the producer after the task boundary restores specialisation |
+| Manually flattened four-closure chain | About 0.13 ns/element | A visible closure chain can be optimised in the child |
+| Four-map `Pull` built outside each child | 1.8-2.1 ns/element | Nested stored producer graphs amplify the missed specialisation |
 
 Swift 6.3 on Linux reproduced the same qualitative code-generation gaps. Task
 launch latency differed, so absolute numbers and crossover sizes differed.
@@ -99,7 +99,7 @@ boundary:
   within noise of each other.
 - Rank-one `Index`, `Shape.linearize`, and `Pull.produce` therefore do not impose
   the observed cost when the full pipeline is visible to one synchronous
-  optimizer context.
+  optimiser context.
 - `Par` already has a rank-one loop that increments the single index directly,
   avoiding per-element `Shape.delinearize`. The callback remains.
 
@@ -129,7 +129,7 @@ submitting the tasks, then calls that closure in each child loop.
 
 Both approach direct-buffer performance at about 0.13-0.14 ns/element.
 
-**Conclusion:** Swift can specialize some captured closures across this task
+**Conclusion:** Swift can specialise some captured closures across this task
 boundary. The failure is more specific to the stored `Pull` producer graph and
 its nested closure contexts.
 
@@ -141,7 +141,7 @@ child and then calls `produce(at:)` in that child's loop. It reaches about
 
 **Conclusion:** `Pull` itself is not inherently expensive. Constructing it after
 the escaping task boundary makes the concrete producer visible where the loop is
-optimized. This is diagnostic, not a general solution: an arbitrary user
+optimised. This is diagnostic, not a general solution: an arbitrary user
 pipeline cannot normally be reconstructed by the backend.
 
 ### Manually flattened closure chain
@@ -165,7 +165,7 @@ a function whose loop still calls `pipeline.produce(at:)` indirectly for every
 element.
 
 **Conclusion:** a chunk/range boundary can amortize the backend's element-body
-callback only if the value passed across that boundary is already a specialized
+callback only if the value passed across that boundary is already a specialised
 bulk kernel. Merely moving the existing element loop behind another closure does
 not recover or devirtualize the producer graph.
 
@@ -182,7 +182,7 @@ A source-level spike exposed and captured `Pull._produce` directly.
 The spike was rejected and is not present in the current sources.
 
 **Conclusion:** a raw-producer accessor is not a safe general workaround. The
-compiler crash should be minimized and reported independently before revisiting
+compiler crash should be minimised and reported independently before revisiting
 that shape.
 
 ### Historical `Par.worker` spike (2026-08-17)
@@ -203,12 +203,12 @@ The task calls `worker` once per chunk, but `worker` still invokes the original
 opaque element `body` inside its loop. Consequently, it adds or exposes a
 once-per-chunk worker call without converting the element callback into a bulk
 callback. `@inline(never)` also prevents the worker from being cloned into and
-specialized with the child closure.
+specialised with the child closure.
 
 This is the same structural result as the earlier range-body experiment: the
 indirection that matters remains inside the element loop. Removing
 `@inline(never)` or forcing the helper inline may be useful as a confirmation
-probe, but it does not give the optimizer any new concrete representation of
+probe, but it does not give the optimiser any new concrete representation of
 `body`; it should not be expected to solve the general case.
 
 The spike also replaced non-rank-one execution with `fatalError`, so it was
@@ -216,17 +216,17 @@ an experiment unsuitable for a backend implementation. This describes the
 historical spike, not the present source tree.
 
 **Conclusion:** unsuccessful. A real per-chunk interface must receive or create
-a bulk kernel whose loop body is specialized, rather than wrap an opaque
+a bulk kernel whose loop body is specialised, rather than wrap an opaque
 element-wise callback in a helper containing another loop.
 
 ## Code-Generation Checks
 
 `scripts/check-codegen.sh` establishes two useful controls:
 
-- visible `Index<2>` values scalarize, including across the existing opaque
+- visible `Index<2>` values scalarise, including across the existing opaque
   cross-module call; and
 - a visible synchronous pointwise `Pull` chain contains no indirect call or
-  closure allocation in optimized IR.
+  closure allocation in optimised IR.
 
 The script reports the indirect-call count for an intentionally opaque
 cross-module pipeline but does not fail on it. It does not yet pin code
@@ -248,12 +248,12 @@ terminal's specialized pipeline
         -> stored Pull producer call(s)
 ```
 
-Inlining and specialization succeed before this nested escaping boundary but do
+Inlining and specialisation succeed before this nested escaping boundary but do
 not reliably clone the concrete closure contexts into the child task. There are
 therefore two opportunities:
 
 1. Replace the backend's per-element callback with a once-per-chunk bulk kernel.
-2. Ensure that the bulk kernel contains the fully specialized producer/consumer
+2. Ensure that the bulk kernel contains the fully specialised producer/consumer
    graph rather than calls back through a stored `Pull` closure on every element.
 
 The first change is useful but insufficient without the second.

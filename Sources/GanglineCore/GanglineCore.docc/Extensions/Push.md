@@ -2,7 +2,7 @@
 
 ## Choosing Operations
 
-The consumer and raw-buffer initializers are the primitives on which the
+The consumer and raw-buffer initialisers are the primitives on which the
 user-facing Gangline combinators and terminal APIs are built.
 
 ## Topics

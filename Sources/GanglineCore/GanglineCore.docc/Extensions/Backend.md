@@ -24,7 +24,7 @@ backend can expose overloaded contextual selectors that choose its policy from
 the pipeline type, so each terminal needs only sync and async forms.
 
 Inject errors with `Errors.body` or `Errors.backend`. `Errors.classify` must
-recover the unchanged error and its origin. Tests can normalize any policy
+recover the unchanged error and its origin. Tests can normalise any policy
 through that operation; normal execution need not construct a tagged sum.
 The backend aliases mirror its policy: `BodyFailure` and `BackendFailure` name
 the two origins, while `Failure` is the error actually thrown by execution.
@@ -58,7 +58,7 @@ overlap.
 ## Performance Requirements
 
 A production backend must make its `parallelFor` witness available for
-cross-module specialization, normally with `@inlinable`. This lets the compiler
+cross-module specialisation, normally with `@inlinable`. This lets the compiler
 inline the fused body into the backend loop or kernel boundary instead of
 retaining a closure call and typed-error check for every element.
 

@@ -14,8 +14,8 @@
 
 import Gangline
 
-/// Initialized, fixed-count test storage. Callers must separate conflicting
-/// accesses; the owner only manages allocation lifetime, not synchronization.
+/// Initialised, fixed-count test storage. Callers must separate conflicting
+/// accesses; the owner only manages allocation lifetime, not synchronisation.
 final class TestStorage<Element>: @unchecked Sendable {
     let elements: UnsafeMutableBufferPointer<Element>
 

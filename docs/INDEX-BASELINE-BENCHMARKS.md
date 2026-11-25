@@ -29,7 +29,7 @@ Full source shapes are `[1021, 1029]` (1,050,609 elements) and `[125, 133, 65]`
 (1,080,625 elements). Asymmetric, non-power-of-two extents exercise carry and
 chunk boundaries. Smoke shapes are `[61, 69]` and `[13, 21, 17]`.
 
-Each case has a separate initialized output buffer allocated before timing.
+Each case has a separate initialised output buffer allocated before timing.
 Buffers start as NaN. Every output slot is checked against a linear-offset
 routing oracle after warmup and after sampling, outside the timed interval;
 each timed sample additionally checks the endpoint checksum. The oracle uses
@@ -72,7 +72,7 @@ sampling. Do not run other builds or benchmarks concurrently.
 
 Artifacts include the retained executable and SHA-256, producing revision and
 dirty status/patch, benchmark/index/backend source snapshots, compiler and host
-details, configuration, build log, per-process timing logs, and optimized
+details, configuration, build log, per-process timing logs, and optimised
 same-source whole-module LLVM IR. IR is separately emitted with `-O` and the
 built dependency modules; executable disassembly remains the authority for
 claims about actual machine instructions. The timing harness logs rounded
@@ -119,7 +119,7 @@ Local evidence is retained under `.build/index-baseline-VERSION/capture/`:
 All three compilers pass smoke and full-output checks for all new cases.
 Swift 6.3.3's complete existing benchmark smoke suite also passes. The new
 cases pass a separate Swift 6.3.3 debug ThreadSanitizer smoke run without race
-warnings; sanitizer timings are not performance evidence. Pinned Linux
+warnings; sanitiser timings are not performance evidence. Pinned Linux
 SwiftFormat and SwiftLint checks pass. The aggregate preflight entry point
 cannot run in the stock image because it lacks `rg`; shell syntax and diff
 checks were run separately on the host.
@@ -131,7 +131,7 @@ controls; these cases are sensitive workloads, not zero-overhead success
 demonstrations. Initial 6.3.3 IR inspection shows scalar coordinates in the
 sequential rank-two body, but an out-of-line checked `Shape.linearize` call
 inside the loop. That observation does not by itself
-explain all gaps, particularly parallel routing. No optimization change is
+explain all gaps, particularly parallel routing. No optimisation change is
 included in this baseline slice.
 
 For the wrapper experiment, keep these workloads/control algorithms fixed,

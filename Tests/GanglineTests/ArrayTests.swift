@@ -122,7 +122,7 @@ private struct ArrayUnexpectedBackend<E: Error>: Backend {
         with _: borrowing Void,
         _: @Sendable @escaping (Index<Rank>) throws(BodyFailure) -> Void
     ) async throws(E) {
-        preconditionFailure("empty Array materialization must not launch the backend")
+        preconditionFailure("empty Array materialisation must not launch the backend")
     }
 }
 
@@ -165,8 +165,8 @@ private struct ArraySynchronousBackend<P: ExecutionErrorPolicy>: SynchronousBack
     }
 }
 
-/// Uses atomics because Linux TSan does not reliably recognize
-/// `Synchronization.Mutex` as synchronization in test bookkeeping.
+/// Uses atomics because Linux TSan does not reliably recognise
+/// `Synchronization.Mutex` as synchronisation in test bookkeeping.
 private final class LifetimeState: Sendable {
     let constructions = Atomic(0)
     let destructions = Atomic(0)
@@ -423,7 +423,7 @@ struct ArrayTests {
     @Test(arguments: [1, 3, 8])
     func concurrentInitCleansUpEveryElementCreatedBeforeBodyFailure(tasks: Int) async {
         let count = 67
-        // Failure is inside the first chunk, leaving both initialized and
+        // Failure is inside the first chunk, leaving both initialised and
         // untouched slots there. Other chunks must finish before cleanup.
         let stoppedAt = 3
         let lifetime = LifetimeState()

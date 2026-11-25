@@ -22,7 +22,7 @@ printf '\n==> Testing external consumers\n'
 GANGLINE_CONSUMER_SCRATCH_PATH="${SCRATCH_ROOT}/consumers" \
   "${ROOT_DIR}/scripts/test-consumers.sh"
 
-printf '\n==> Checking optimized code generation\n'
+printf '\n==> Checking optimised code generation\n'
 GANGLINE_CODEGEN_SCRATCH_PATH="${SCRATCH_ROOT}/codegen" \
   "${ROOT_DIR}/scripts/check-codegen.sh"
 

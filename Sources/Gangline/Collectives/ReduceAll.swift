@@ -35,7 +35,7 @@ public enum ReduceAllStrategy: Sendable, Hashable {
     /// intermediate pass for k chunks, followed by O(k) sequential final work.
     case chunked(chunkCount: Int)
 
-    /// Returns the initialized scratch element count required for this strategy.
+    /// Returns the initialised scratch element count required for this strategy.
     ///
     /// Zero and one input elements need no scratch. The element count must be
     /// nonnegative, any chunk count positive, and the result must fit in `Int`.
@@ -59,12 +59,12 @@ public extension Pull where Element: Sendable {
     /// commutativity, is required for regrouping to preserve a mathematical
     /// result. Evaluation may be concurrent and is not globally ordered.
     ///
-    /// Scratch must be initialized, contain at least the strategy's
+    /// Scratch must be initialised, contain at least the strategy's
     /// ``ReduceAllStrategy/scratchCount(for:)`` for `shape.size`, and address
     /// disjoint slots. Scratch, source and output storage must not overlap and
     /// must remain valid through completion.
     /// No element buffers are allocated. On success each source is produced
-    /// once and the sink consumed once. Scratch remains initialized after
+    /// once and the sink consumed once. Scratch remains initialised after
     /// success or failure, with unspecified contents.
     ///
     /// Intermediate passes join before the next begins; all launched work joins
@@ -72,7 +72,7 @@ public extension Pull where Element: Sendable {
     /// pass. The sink is reached only after intermediate work and final combining
     /// succeed. Sink side effects are not rolled back. Producer, combining and
     /// sink errors are body failures; launch errors are backend failures. The
-    /// backend policy determines the thrown type and cancellation behavior;
+    /// backend policy determines the thrown type and cancellation behaviour;
     /// this terminal adds no cancellation checks between passes.
     ///
     /// The default uses a fixed 32 chunks, not an adaptive processor count.

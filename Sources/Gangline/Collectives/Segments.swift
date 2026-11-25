@@ -16,7 +16,7 @@ import GanglineCore
 
 /// Lazy half-open ranges along a logical array axis.
 ///
-/// A descriptor adapts metadata without materializing or validating its contents.
+/// A descriptor adapts metadata without materialising or validating its contents.
 /// Each range must be within the axis used by its consumer. Ranges may be empty,
 /// overlap, leave gaps, or appear in any order. They need not partition the axis.
 /// See <doc:Reductions> for ordered segmented folds and storage responsibilities.

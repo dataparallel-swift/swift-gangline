@@ -49,30 +49,30 @@ calls the aggregate check.
 | `check-linux.sh` | Check selection/order, per-toolchain/check scratch and logs, warnings-as-errors for ordinary builds/tests, serial TSan test scheduling |
 | `run-linux.sh` | Host/container choice, image selection, mount and environment forwarding, optional command logging |
 | Build/test/benchmark leaves | SwiftPM command, standalone configuration/scratch defaults, argument forwarding |
-| Sanitizer leaves | Sanitizer flag, debug default, stress-iteration default, ASan XCTest compatibility workaround |
-| Consumer/codegen checks | External-package and generated-code assertions, specialized scratch subdirectories |
+| Sanitiser leaves | Sanitiser flag, debug default, stress-iteration default, ASan XCTest compatibility workaround |
+| Consumer/codegen checks | External-package and generated-code assertions, specialised scratch subdirectories |
 | Documentation tools | Snippet extraction, fresh symbol graphs and archives, strict conversion or native preview |
 
 For aggregate checks, configuration is explicit: ordinary build/tests use the
-selected configuration; consumers, docs and sanitizers use debug; codegen and
+selected configuration; consumers, docs and sanitisers use debug; codegen and
 benchmark smoke use release. Standalone defaults are intentionally independent:
-ordinary Linux leaves default to release, sanitizers to debug, while consumer
+ordinary Linux leaves default to release, sanitisers to debug, while consumer
 builds use SwiftPM's debug default. The generic runner assigns neither a default
 configuration nor a scratch path, so it does not erase these distinctions.
 
 The common `SWIFT_SCRATCH_PATH` takes precedence over legacy consumer/codegen
 overrides. The orchestrator passes it once through the runner, rather than
 translating it again for those leaves. Individual scripts still own legacy
-fallbacks and standalone defaults. Native macOS test and sanitizer commands keep
+fallbacks and standalone defaults. Native macOS test and sanitiser commands keep
 their existing host-specific conventions.
 
 ## Retained boundaries
 
-The small build/test/sanitizer/benchmark entry points remain useful direct
+The small build/test/sanitiser/benchmark entry points remain useful direct
 commands. Their repeated root-directory and host-dispatch prologues are plumbing,
 not competing implementations of option parsing or backend policy. Replacing
 them with a sourced shell framework would add indirection for little benefit.
-Serial TSan suite scheduling belongs to the aggregate check; a direct sanitizer
+Serial TSan suite scheduling belongs to the aggregate check; a direct sanitiser
 call can deliberately select different test scheduling. Backend task work remains
 concurrent in either case.
 
@@ -100,5 +100,5 @@ option validation, leaf defaults/overrides, quoted argument forwarding, scratch
 isolation, logging and failure propagation without downloading toolchains.
 Its nested `validation-defects.sh` covers expected compiler diagnostics, source
 verification, macOS helper compatibility and failed-check artifact retention.
-Mocks establish dispatch contracts, not actual compiler or sanitizer behavior;
+Mocks establish dispatch contracts, not actual compiler or sanitiser behaviour;
 representative real Linux checks remain necessary after changing those paths.

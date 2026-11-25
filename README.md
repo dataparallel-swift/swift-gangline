@@ -82,7 +82,7 @@ Check the five public products from an external package boundary with:
 scripts/test-consumers.sh
 ```
 
-Run informational release benchmarks and structural optimized-IR checks with:
+Run informational release benchmarks and structural optimised-IR checks with:
 
 ```console
 scripts/run-benchmarks-macos.sh
@@ -96,7 +96,7 @@ Run the complete local macOS check used during development with:
 scripts/check-macos.sh
 ```
 
-Run the release and sanitizer suites on native Linux, or in their Linux
+Run the release and sanitiser suites on native Linux, or in their Linux
 containers from macOS, with:
 
 ```console

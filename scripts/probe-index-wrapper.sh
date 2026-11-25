@@ -46,4 +46,4 @@ for marker in index_wrapper_inline index_wrapper_arguments index_wrapper_literal
     "$(grep -c 'call .*@swift_allocObject' <<<"${body}" || true)" \
     "$(grep -c 'call .*@swift_initStackObject' <<<"${body}" || true)"
 done
-printf 'Optimized external-client IR: %s\n' "${SCRATCH}/client.ll"
+printf 'Optimised external-client IR: %s\n' "${SCRATCH}/client.ll"

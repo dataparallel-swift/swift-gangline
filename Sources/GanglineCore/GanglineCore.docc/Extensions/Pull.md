@@ -2,9 +2,9 @@
 
 ## Choosing Operations
 
-The producer, borrowed raw-buffer initializers, and raw-buffer terminals are
+The producer, borrowed raw-buffer initialisers, and raw-buffer terminals are
 the primitives on which the user-facing Gangline combinators and owned
-materialization APIs are built.
+materialisation APIs are built.
 
 ## Topics
 

@@ -15,17 +15,17 @@
 import GanglineCore
 
 public extension Array {
-    /// Materializes a `Pull` into a row-major `Array` using the given backend.
+    /// Materialises a `Pull` into a row-major `Array` using the given backend.
     ///
-    /// Owns storage across suspension and destroys exactly the initialized
+    /// Owns storage across suspension and destroys exactly the initialised
     /// elements on failure. Producer errors are body failures; the backend's
     /// error policy determines the thrown type. All started work joins before
-    /// this initializer returns or throws.
+    /// this initialiser returns or throws.
     /// An empty source returns an empty Array without launching the backend.
     /// Omit `context` to use ``AsynchronousBackend/defaultContext`` or pass an explicit
     /// context to select runtime backend state.
     /// See <doc:TerminalStorage> for allocation costs and choosing owned or
-    /// borrowed materialization, and <doc:GettingStarted> for a compiled example.
+    /// borrowed materialisation, and <doc:GettingStarted> for a compiled example.
     @inlinable
     init<let Rank: Int, Failure: Error, B: Backend>(
         _ pull: Pull<Rank, Failure, Element>,
@@ -70,9 +70,9 @@ public extension Array {
         self = result
     }
 
-    /// Materializes directly into the Array's final storage using a synchronous backend.
+    /// Materialises directly into the Array's final storage using a synchronous backend.
     ///
-    /// Per-slot initialization flags allow exact cleanup after a partial
+    /// Per-slot initialisation flags allow exact cleanup after a partial
     /// failure; there is no temporary element buffer or final move. Empty
     /// sources return without allocating flags or launching the backend.
     @inlinable
@@ -123,9 +123,9 @@ public extension Array {
 }
 
 public extension Array where Element: BitwiseCopyable {
-    /// Materializes a bitwise-copyable source without an initialization flag buffer.
+    /// Materialises a bitwise-copyable source without an initialisation flag buffer.
     ///
-    /// This overload still initializes scratch storage and moves every element
+    /// This overload still initialises scratch storage and moves every element
     /// into the Array. An empty source returns without launching the backend.
     @inlinable
     init<let Rank: Int, Failure: Error, B: Backend>(
@@ -152,9 +152,9 @@ public extension Array where Element: BitwiseCopyable {
         }
     }
 
-    /// Materializes bitwise-copyable elements directly into final Array storage.
+    /// Materialises bitwise-copyable elements directly into final Array storage.
     ///
-    /// Uses neither temporary element storage nor initialization flags. Empty
+    /// Uses neither temporary element storage nor initialisation flags. Empty
     /// sources return without launching the backend.
     @inlinable
     @inline(__always) // Keep the producer graph visible through this allocation boundary on Swift 6.4.

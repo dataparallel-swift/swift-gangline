@@ -14,7 +14,7 @@
 
 import GanglineCore
 
-/// Returns the initialized scratch element count required by a chunked reduction.
+/// Returns the initialised scratch element count required by a chunked reduction.
 ///
 /// Zero and one input elements require no scratch. Otherwise, one slot is needed
 /// per nonempty chunk, up to `min(elementCount, chunkCount)`.

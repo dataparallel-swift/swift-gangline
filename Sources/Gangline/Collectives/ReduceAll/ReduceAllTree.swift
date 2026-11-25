@@ -14,7 +14,7 @@
 
 import GanglineCore
 
-/// Returns the initialized scratch element count required by a tree reduction.
+/// Returns the initialised scratch element count required by a tree reduction.
 ///
 /// Zero and one input elements require no scratch. The count includes a separate
 /// region for every intermediate level, including odd elements carried forward.
@@ -55,7 +55,7 @@ extension Pull where Element: Sendable {
         var scratchOffset = 0
 
         // Each level writes a fresh region. A completed terminal publishes it
-        // before the next pass reads it; all scratch slots stay initialized.
+        // before the next pass reads it; all scratch slots stay initialised.
         while currentCount > 1 {
             let nextCount = currentCount / 2 + currentCount % 2
             let inputCount = currentCount
@@ -116,7 +116,7 @@ extension Pull where Element: Sendable {
         var scratchOffset = 0
 
         // Each level writes a fresh region. A completed terminal publishes it
-        // before the next pass reads it; all scratch slots stay initialized.
+        // before the next pass reads it; all scratch slots stay initialised.
         while currentCount > 1 {
             let nextCount = currentCount / 2 + currentCount % 2
             let inputCount = currentCount

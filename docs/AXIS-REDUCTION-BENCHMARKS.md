@@ -3,7 +3,7 @@
 ## Purpose
 
 Compare the lazy `Pull.reduce(along:_:_:)` combinator with direct ordered folds
-of materialized input. These are algorithm-matched controls, not fastest-possible
+of materialised input. These are algorithm-matched controls, not fastest-possible
 reductions. In particular, neither path regroups floating-point additions or
 parallelizes inside a single output's fold.
 
@@ -17,8 +17,8 @@ and library/raw. Timings are informational; complete-output checks are mandatory
 Full source shapes are `[1021, 1029]` and `[125, 133, 65]`, matching the dimensions
 of the [index baselines](INDEX-BASELINE-BENCHMARKS.md). Smoke shapes are `[61, 69]`
 and `[13, 21, 17]`. Unlike those generated-coordinate baselines, these cases read
-preallocated materialized input buffers. Each case owns a separate output buffer
-initialized to NaN before timing.
+preallocated materialised input buffers. Each case owns a separate output buffer
+initialised to NaN before timing.
 
 Each output starts from `3.0`, sums its source line in increasing axis-coordinate
 order, then applies `sum * 0.5 + 1` before writing. Inputs use exactly representable

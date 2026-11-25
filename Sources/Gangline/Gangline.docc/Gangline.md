@@ -14,7 +14,7 @@ index domain to a `Backend`, which drives the fused pipeline.
 
 Use `Gangline` as the normal API entry point. It re-exports `GanglineCore` and
 adds source construction, pointwise composition, index routing, reductions, and
-owned `Array` materialization. Import a backend module separately when executing
+owned `Array` materialisation. Import a backend module separately when executing
 a pipeline.
 
 @Snippet(path: "GettingStarted", slice: "example")

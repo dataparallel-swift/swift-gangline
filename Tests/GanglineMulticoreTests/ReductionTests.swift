@@ -21,7 +21,7 @@ private struct Pair: Equatable, Sendable {
     let y: Int
 }
 
-/// Test-only initialized column; callers coordinate disjoint access and joins.
+/// Test-only initialised column; callers coordinate disjoint access and joins.
 private final class IntColumn: @unchecked Sendable {
     let elements: UnsafeMutableBufferPointer<Int>
     var count: Int {

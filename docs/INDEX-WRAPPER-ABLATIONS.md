@@ -28,7 +28,7 @@ public subscript(axis: Int) -> Int {
 
 These accessors forward a read or mutable access to the underlying component.
 The experiment isolates accessor implementation as a sufficient source-level
-remedy; it does not identify the precise optimizer pass responsible for the
+remedy; it does not identify the precise optimiser pass responsible for the
 get/set regression. We should not infer that wrapper layout inherently needs
 extra storage, nor that error-convention changes are required.
 
@@ -40,7 +40,7 @@ Podman, 16 guest processors. Each variant was changed independently in a
 disposable copy under `.build/index-ablation-6.4/workspace`, starting from its
 saved base. The working-tree candidate was not used as a scratch editing area.
 
-Builds and optimized same-source IR inspection completed before sampling.
+Builds and optimised same-source IR inspection completed before sampling.
 Counts below are **static call sites per synchronous library function**, summed
 across its coordinate/routing branches, not allocations per iteration or run.
 Both rank-two and rank-three callers have the same counts in this matrix.
@@ -48,23 +48,23 @@ Both rank-two and rank-three callers have the same counts in this matrix.
 | Variant / artifact label | Heap sites | Out-of-line drain calls | Result |
 | --- | ---: | ---: | --- |
 | `wrapper-control`: unchanged get/set candidate | 4 | 1 | Lost fusion reproduced |
-| `shape-direct`: original validation body in InlineArray Shape initializer | 4 | 1 | No recovery |
+| `shape-direct`: original validation body in InlineArray Shape initialiser | 4 | 1 | No recovery |
 | `axes-index`: transpose axes back to Index | 4 | 1 | No recovery |
 | `source-typed-never`: explicitly typed source closures | 4 | 1 | No recovery |
-| `source-general-init`: generic helper forces general typed initializer | 5 | 1 | Extra closure; no recovery |
+| `source-general-init`: generic helper forces general typed initialiser | 5 | 1 | Extra closure; no recovery |
 | `produce-inline`: force-inline only produce(at:) | 4 | 1 | No recovery |
 | `routing-inline`: force-inline Pull transpose and reverse constructors | 4 | 1 | No recovery |
 | `forwarding-accessors`: only _read/_modify | 0 | 0 | Fused loops and arithmetic |
-| `explicit-never-adapter`: explicit Swift closure in nonthrowing initializer | 4 | 1 | No recovery |
+| `explicit-never-adapter`: explicit Swift closure in nonthrowing initialiser | 4 | 1 | No recovery |
 | `alias-adapted-control`: alias with candidate Shape/transpose adaptations | 0 | 0 | Fused, independently supporting adaptation controls |
 
-For `shape-direct`, `Shape(extent:)` delegates to the InlineArray initializer
+For `shape-direct`, `Shape(extent:)` delegates to the InlineArray initialiser
 instead of the reverse; validated storage/count semantics are unchanged.
 For `source-general-init`, the helper is generic over Failure and accepts a
-typed-throwing producer, so overload selection happens before specialization.
+typed-throwing producer, so overload selection happens before specialisation.
 The adapter variant assigns `{ index throws(Never) in produce(index) }` instead
 of implicit function conversion. The alias-adapted control adds an identity
-InlineArray initializer solely to support the candidate's `Index(extent)` calls.
+InlineArray initialiser solely to support the candidate's `Index(extent)` calls.
 
 The fused functions have zero IR stack slots, heap sites, drain calls, source
 producer calls and indirect calls, with visible floating-point arithmetic
@@ -86,7 +86,7 @@ Captures retain producing source snapshots, executable/hash, compiler/build
 metadata and IR. Later captures also include source diffs against the saved
 base. The first three captures predate that diff addition but retain snapshots.
 
-The analyzer extracts the two synchronous workload function bodies and reports
+The analyser extracts the two synchronous workload function bodies and reports
 caller-local counters. A strict mode asserts fusion, rather than just reporting:
 
 ```sh
@@ -149,7 +149,7 @@ the table uses the root captures consistently.
 ## Validation and remaining decisions
 
 All 232 release tests pass on each compiler. The full 6.3.3 ASan and TSan runs
-also pass, with the sanitizer scripts requesting 1,000 backend conformance
+also pass, with the sanitiser scripts requesting 1,000 backend conformance
 iterations. TSan reports no race warnings.
 Tests include direct inout mutation through the forwarding accessor and copy
 independence. Logs use `.build/index-wrapper-forwarding-tests-VERSION.log` and

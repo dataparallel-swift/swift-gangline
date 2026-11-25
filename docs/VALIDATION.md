@@ -26,9 +26,9 @@ Default logs live under `.build/checks/TOOLCHAIN/logs/`. Names include the check
 and configuration; repeated identical checks replace their previous logs.
 
 `--scratch-root` selects a repository-relative root (default `.build/checks`).
-Each toolchain/check/configuration has its own directory. Sanitizers, consumers
+Each toolchain/check/configuration has its own directory. Sanitisers, consumers
 and docs use debug; codegen and benchmark smoke always use release. TSan
-serializes test scheduling
+serialises test scheduling
 to avoid unrelated overlap-probe timing failures, but backend work stays
 concurrent. Arguments after `--` are forwarded only to the `tests` check.
 Checks run sequentially; do not run concurrent invocations sharing scratch paths.
@@ -103,7 +103,7 @@ scripts/check-linux.sh --snippet-graph .build/snippets.symbols.json docs
 ```
 
 Extraction itself requires that tool; the second command can consume a graph
-created on another machine. Keep it synchronized with the current `Snippets/`.
+created on another machine. Keep it synchronised with the current `Snippets/`.
 `check-docs-linux.sh --snippet-graph PATH --output-dir PATH` also works as a
 standalone container-aware entry point. From macOS its output and supplied graph
 must be on the repository mount. The existing `build-docs.sh --serve` workflow
@@ -117,7 +117,7 @@ unchanged: build/test arguments go to SwiftPM, benchmark arguments go to the
 benchmark executable.
 
 Linux defaults keep reusable build artifacts under `.build/linux/` with
-different directories for configuration, benchmarks and each sanitizer. macOS
+different directories for configuration, benchmarks and each sanitiser. macOS
 host scripts retain their separate host scratch defaults. A container uses
 `/workspace/.build/linux/`, so its artifacts persist between invocations.
 
@@ -127,7 +127,7 @@ consumer/codegen checks and the macOS benchmark scratch path. For example,
 selects consumer scratch without a check-specific environment variable.
 Existing `GANGLINE_TEST_SCRATCH_PATH`,
 `GANGLINE_TSAN_SCRATCH_PATH` and `GANGLINE_ASAN_SCRATCH_PATH` remain fallbacks.
-Use separate directories for different toolchains and sanitizer configurations.
+Use separate directories for different toolchains and sanitiser configurations.
 On macOS, overrides are paths **inside the container**; use `/workspace/...` to
 persist them on the repository mount, or `/tmp/...` for disposable scratch.
 Relative paths are resolved from the repository root on both platforms.
@@ -142,7 +142,7 @@ scratch/configuration overrides, codegen/consumer scratch overrides,
 `GANGLINE_BACKEND_CONFORMANCE_ITERATIONS`, `ASAN_OPTIONS` and `TSAN_OPTIONS`.
 Other environment variables can be supplied explicitly through `env` as the
 command, for example `scripts/run-linux.sh env NAME=value command ...`.
-Sanitizer scripts default to 1000 generated backend-conformance iterations.
+Sanitiser scripts default to 1000 generated backend-conformance iterations.
 ASan skips the empty XCTest compatibility phase to avoid its known Swift 6.3.3
 leak; Swift Testing cases and leak detection remain enabled.
 
@@ -192,7 +192,7 @@ The scope and rationale of both configurations are documented in
 [Style Checks](STYLE-CHECKS.md).
 
 `check-macos.sh` runs preflight through the pinned format/lint wrappers, then
-debug/release tests with warnings as errors, external consumers, optimized code
+debug/release tests with warnings as errors, external consumers, optimised code
 generation and a benchmark smoke run. A passing macOS check does not replace
 authoritative Linux validation.
 

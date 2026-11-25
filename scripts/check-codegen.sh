@@ -96,7 +96,7 @@ extract_mangled_function() {
 
 fail() {
   printf 'codegen check failed: %s\n' "$1" >&2
-  printf 'inspect %s for the generated optimized IR\n' "${IR_PATH}" >&2
+  printf 'inspect %s for the generated optimised IR\n' "${IR_PATH}" >&2
   exit 1
 }
 
@@ -264,7 +264,7 @@ fi
 ARRAY_IR="${SYNC_ARRAY_IR}"
 ARRAY_NOTE='one final buffer allocation, no scratch, element move or closure overhead'
 if swiftc --version | grep -Eq 'Swift version 6\.2\.'; then
-  # Swift 6.2 leaves the standard Array initializer and pipeline closures out of
+  # Swift 6.2 leaves the standard Array initialiser and pipeline closures out of
   # line. Check storage across this fixture module; report the fusion limitation.
   ARRAY_IR="$(<"${IR_PATH}")"
   ARRAY_NOTE='one final buffer allocation, no scratch or move; Swift 6.2 retains pipeline closures'
@@ -319,7 +319,7 @@ done
 SWIFT_SCRATCH_PATH="${SCRATCH_PATH}/index-workloads" bash "${ROOT_DIR}/scripts/check-index-codegen.sh"
 bash "${ROOT_DIR}/scripts/check-slot-lock-codegen.sh" "${BIN_PATH}" "${SCRATCH_PATH}/slot-locks"
 printf 'codegen checks passed\n'
-printf '  Index<2>: scalarized in visible and opaque cross-module calls\n'
+printf '  Index<2>: scalarised in visible and opaque cross-module calls\n'
 printf '  Index ranks zero/one/three: erased or scalar opaque-call arguments, no aggregate storage\n'
 printf '  visible pointwise pipeline: no indirect calls or closure allocation\n'
 printf '  zip arities four through six: mapped writes, no intermediate storage or closure overhead\n'
@@ -332,5 +332,5 @@ printf '  lazy axis reductions: visible rank-two/three folds and mapped writes, 
 printf '  lazy segmented reductions: offset/range adapters fused into ordered folds, no closure overhead\n'
 printf '  index routing: slice/split/concat/shifted/broadcast/value-scatter drains, no closure overhead\n'
 printf '  opaque pointwise pipeline: %s indirect call(s), reported only\n' "${OPAQUE_INDIRECT_CALLS}"
-printf '  optimized IR: %s\n' "${IR_PATH}"
+printf '  optimised IR: %s\n' "${IR_PATH}"
 printf '  Index/Shape constructors: inferred ranks and eight expected compile-time rejections\n'

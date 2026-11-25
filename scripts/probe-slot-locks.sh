@@ -26,9 +26,9 @@ while [[ $# -gt 0 ]]; do
     *) echo "error: unknown option '$1'" >&2; exit 2 ;;
   esac
 done
-case "${sanitizer}" in ''|address|thread) ;; *) echo 'error: sanitizer must be address or thread' >&2; exit 2 ;; esac
+case "${sanitizer}" in ''|address|thread) ;; *) echo 'error: sanitiser must be address or thread' >&2; exit 2 ;; esac
 if [[ "${tests}" == true && "${codegen}" == true ]]; then echo 'error: choose tests or codegen, not both' >&2; exit 2; fi
-if [[ "${codegen}" == true && -n "${sanitizer}" ]]; then echo 'error: codegen checks require an unsanitized build' >&2; exit 2; fi
+if [[ "${codegen}" == true && -n "${sanitizer}" ]]; then echo 'error: codegen checks require an unsanitised build' >&2; exit 2; fi
 if [[ ( "${tests}" == true || "${codegen}" == true ) && ${#arguments[@]} -gt 0 ]]; then
   echo 'error: timing options require benchmark mode' >&2; exit 2
 fi

@@ -24,7 +24,7 @@ let strategy = ReduceAllStrategy.chunked(chunkCount: 32)
 let scratchCount = strategy.scratchCount(for: source.shape.size)
 ```
 
-Allocate or reuse initialized scratch with at least `scratchCount` elements,
+Allocate or reuse initialised scratch with at least `scratchCount` elements,
 then pass both `scratch` and `strategy` to `reduceAll`.
 
 ### Ordered Axis Fold
@@ -32,7 +32,7 @@ then pass both `scratch` and `strategy` to `reduceAll`.
 `Pull.reduce(along:_:_:)` removes the selected axis, leaving the other axes in
 their original order. The default is the last logical axis: rows of a matrix
 reduce to a vector, and a vector reduces to a rank-zero scalar source. For a
-materialized row-major source this is the contiguous axis; after transposition
+materialised row-major source this is the contiguous axis; after transposition
 or other routing it need not be physically contiguous.
 
 Each output is a sequential left fold in increasing coordinate order:
@@ -116,7 +116,7 @@ Axis/rank and structural shape checks still occur at construction.
 The descriptor contains a range Pull and inherits its ownership; it allocates
 no metadata array. Pull's collection adapters retain the collection value, so Array
 inputs share copy-on-write storage rather than eagerly copying it. Borrowed
-buffer sources retain no owner: keep their initialized storage alive whenever
+buffer sources retain no owner: keep their initialised storage alive whenever
 the pipeline can be evaluated. Keep metadata consistent throughout each
 execution and prevent conflicting accesses under concurrent evaluation.
 Borrowed metadata can change between completed executions while its fixed shape
@@ -125,7 +125,7 @@ and range obligations remain satisfied.
 Overlapping ranges are safe as reads when the underlying source supports those
 reads. The transpose of segmented sum then adds cotangent contributions from
 all containing segments; simple one-value-per-input expansion applies only to
-a partition. This fold does not provide accumulation or synchronization for
+a partition. This fold does not provide accumulation or synchronisation for
 such a reverse operation.
 
 ### Whole-Source Tree Reduction
@@ -162,22 +162,22 @@ Associativity is needed for regrouping to preserve a mathematical result;
 commutativity is not. Floating-point results may differ from a sequential fold.
 The fixed tree determines grouping, not global evaluation order: different
 pairs may execute concurrently. Use pure combining functions for deterministic
-results; synchronize any shared side effects.
+results; synchronise any shared side effects.
 
-### Initialized Workspace
+### Initialised Workspace
 
 Use `ReduceAllStrategy.tree.scratchCount(for: source.shape.size)` to allocate or
-reuse sufficient initialized rank-one scratch. Pass it as a
+reuse sufficient initialised rank-one scratch. Pass it as a
 ``MutableStorageView``. Zero and one input elements need zero scratch slots.
 Larger scratch is accepted; its initial values do not contribute to the result.
 This is an algorithm-specific query, not a generic collective workspace size.
 
 Source storage, scratch, and destination storage must not overlap. Scratch
-indices must address disjoint logical slots. Keep allocations initialized and
+indices must address disjoint logical slots. Keep allocations initialised and
 valid until completion; a borrowed paired view does not extend their lifetime.
 The operation allocates no element buffers. It uses O(*n*) caller-provided
 scratch and O(log *n*) intermediate backend passes, plus the final scalar pass.
-It is a reference strategy, not an optimized serial fold or adaptive multicore
+It is a reference strategy, not an optimised serial fold or adaptive multicore
 implementation.
 
 ### Contiguous Chunk Reduction
@@ -200,13 +200,13 @@ Changing the backend or its scheduling context does not change this grouping;
 changing `chunkCount` does. The initial result is used only in the final fold,
 not once per chunk. Empty and singleton inputs skip the intermediate pass and
 need no scratch, but still launch the scalar sink. This preserves the same
-operand order, failure origins, joined completion and sink-fusion behavior as
+operand order, failure origins, joined completion and sink-fusion behaviour as
 the tree operation; the parenthesization differs.
 
-Use the strategy's ``ReduceAllStrategy/scratchCount(for:)`` to size initialized scratch.
+Use the strategy's ``ReduceAllStrategy/scratchCount(for:)`` to size initialised scratch.
 It requires O(*k*) slots for *k* nonempty chunks, instead of the tree's O(*n*)
 storage. Its final fold is O(*k*) sequential work. As with the tree, scratch
-values are replaced, not initialized, and remain destructible after failures.
+values are replaced, not initialised, and remain destructible after failures.
 
 Chunk count is explicit rather than inferred from a generic backend. For
 uniform multicore work, roughly one or two chunks per active processor is a
@@ -245,7 +245,7 @@ Use `.sequential()` for synchronous reduction or `await` with `.parallel()` for
 asynchronous execution. Both forms complete every pass before returning.
 
 Each pass joins before the next starts; all launched work has joined when the
-operation returns or throws. Scratch remains fully initialized but may contain
+operation returns or throws. Scratch remains fully initialised but may contain
 partial intermediate results after failure. It can be reused or destroyed
 normally after completion. There is no rollback.
 

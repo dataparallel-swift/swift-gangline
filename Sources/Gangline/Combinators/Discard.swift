@@ -35,7 +35,7 @@ public extension Push where Failure == Never {
 
 /// Creates a non-throwing sink that discards every consumed element.
 ///
-/// This is a semantic no-op sink. It is not an optimization barrier and should
+/// This is a semantic no-op sink. It is not an optimisation barrier and should
 /// not be used as a reliable black-hole sink for benchmarks.
 @inlinable
 public func discard<let Rank: Int, Element>(

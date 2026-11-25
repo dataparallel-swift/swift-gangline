@@ -88,7 +88,7 @@ The footprint tradeoff is deterministic even when timings vary. With 4096
 logical slots, compact byte cells occupy 4096 bytes, compact words 32768 bytes,
 and compact bitmap words 512 bytes. At 128-byte spacing, individual cells occupy
 524288 bytes and bitmap words 8192 bytes. These exclude owner/allocator overhead.
-Padding locks does not remove protected-value sharing or hot-key serialization.
+Padding locks does not remove protected-value sharing or hot-key serialisation.
 
 ## Code Generation
 

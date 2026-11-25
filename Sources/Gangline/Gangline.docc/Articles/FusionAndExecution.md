@@ -9,23 +9,23 @@ Mapping, zipping, slicing, reshaping, and routing do not allocate an output
 array or launch work. A terminal operation passes the final shape and fused
 body to `Backend.parallelFor(_:with:_:)`.
 
-The rule is: **fuse within an index-local pipeline; materialize at a barrier**.
+The rule is: **fuse within an index-local pipeline; materialise at a barrier**.
 Future collective operations such as reductions, scans, filters, and partitions
 will form barriers because one output may depend on work from several indexes.
 
-### Optimization Visibility
+### Optimisation Visibility
 
 Fusion is first a semantic storage property: an index-local pipeline does not
-materialize an array between combinators, even when the optimizer cannot see
+materialise an array between combinators, even when the optimiser cannot see
 through its closures. Reducing that pipeline to one direct loop is a separate
-optimization property.
+optimisation property.
 
 The compiler normally needs to see pipeline construction, the terminal, and an
-inlinable backend witness in one specialization context to erase the composed
+inlinable backend witness in one specialisation context to erase the composed
 closures. Keep performance-critical composition visible at the call site.
 For reusable public pipeline-building helpers, `@inlinable` makes the body
 available to callers but does not guarantee inlining. Even a same-module
-initializer or computed property can remain out of line, hiding the stored
+initialiser or computed property can remain out of line, hiding the stored
 closure chain and requiring indirect calls for each element. Targeted
 `@inline(__always)` annotations on small pipeline constructors can recover
 fusion; measure the result rather than annotating an entire computation.
@@ -33,7 +33,7 @@ fusion; measure the result rather than annotating an entire computation.
 Prefer choosing buffers or scalar parameters at run time over choosing between
 already-built pipelines. A single drain of a runtime-selected `Pull` or `Push`
 can retain indirect calls. Draining inside each branch can instead expose each
-concrete composition to the optimizer.
+concrete composition to the optimiser.
 
 Capturing a storage owner, including `self`, does not inherently prevent
 fusion. Keep that ownership when it is needed for buffer lifetime; inspect
@@ -47,10 +47,10 @@ also be public or `@usableFromInline`, and later implementation changes may be
 constrained by binary compatibility.
 
 `Index` representation is independent of closure visibility. Supported
-optimized toolchains currently pass a representative `Index<2>` as two `Int`
-values even across an opaque module call. This is compiler behavior rather than
+optimised toolchains currently pass a representative `Index<2>` as two `Int`
+values even across an opaque module call. This is compiler behaviour rather than
 a semantic API guarantee. The repository's `scripts/check-codegen.sh` inspects
-optimized LLVM IR to protect that case and a visible pointwise pipeline; the
+optimised LLVM IR to protect that case and a visible pointwise pipeline; the
 opaque-pipeline result is reported for diagnosis but is not required to remain
 unoptimized.
 
@@ -90,7 +90,7 @@ command because cancellation does not imply device preemption.
 
 ### Built-In Backend Policies
 
-| Behavior | Seq | Par |
+| Behaviour | Seq | Par |
 | --- | --- | --- |
 | Order and task scope | Row-major on the calling thread, in the calling task when present | Contiguous row-major chunks in structured child tasks; chunks may run concurrently and in any order |
 | Backend response to cancellation | No cancellation checks or early stop | No cancellation checks or early stop, including before chunk submission |
@@ -115,13 +115,13 @@ Gangline does not install cancellation shields. On Swift 6.4 and compatible
 runtimes, callers can explicitly scope shielding with
 [`withTaskCancellationShield`](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0504-task-cancellation-shields.md).
 This is not available across Gangline's full supported toolchain range, and is
-an application policy rather than an implicit backend behavior.
+an application policy rather than an implicit backend behaviour.
 
 ### Typed Failure Channels
 
 A source and sink share one typed pipeline `Failure`. The backend accepts that
 type as `BodyFailure` and has a separate `BackendFailure` for errors in resource
-allocation, launch, scheduling, or synchronization. Its `Failure` alias is the
+allocation, launch, scheduling, or synchronisation. Its `Failure` alias is the
 error actually thrown by execution, as chosen by its error policy.
 
 The selected backend error policy preserves the origin. `CombinedErrors` uses
@@ -139,8 +139,8 @@ nonthrowing.
 
 `BackendErrors` exposes only a backend error for a nonthrowing pipeline on a
 fallible executor. Generic selection over an unconstrained body error remains
-general even when a caller later instantiates it with `Never`; optimizer
-specialization does not change that function's declared thrown type.
+general even when a caller later instantiates it with `Never`; optimiser
+specialisation does not change that function's declared thrown type.
 
 ### Synchronous And Asynchronous Calls
 
@@ -170,7 +170,7 @@ offer `.sequential()` contextual lookup, expose a `SynchronousBackend` entry
 point as terminals do. This is capability lookup, not runtime error inspection.
 
 Use `setFailureType(to:)` before adding the first typed failure to a
-nonthrowing pipeline. Use `mapError(_:)` to normalize existing failures before
+nonthrowing pipeline. Use `mapError(_:)` to normalise existing failures before
 combining sources or sinks.
 
 @Snippet(path: "TypedFailures", slice: "example")

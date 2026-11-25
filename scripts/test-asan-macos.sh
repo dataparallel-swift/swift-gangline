@@ -46,7 +46,7 @@ if [[ ! -f "$link_file_list" ]]; then
   exit 1
 fi
 
-# SwiftPM's signed test helper cannot load a sanitizer runtime on affected
+# SwiftPM's signed test helper cannot load a sanitiser runtime on affected
 # Xcode releases. Relink its generated runner so ASan is present at launch.
 # The optional array expansion below supports empty arrays under Bash 3.2 nounset.
 swiftc \

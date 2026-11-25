@@ -7,11 +7,11 @@ Validate custom Gangline backends against the core execution contract.
 GanglineTestKit provides reusable Swift Testing checks for backend authors.
 Each ``BackendConformanceCase`` exercises one semantic requirement of
 `Backend.parallelFor(_:with:_:)` over bounded, generated shapes. These cases
-cover exact visits, body-failure behavior and completion barriers at ranks zero
+cover exact visits, body-failure behaviour and completion barriers at ranks zero
 through three, including executions with several failing indexes. Pass a context
 in which the backend is expected to succeed unless the test body throws.
 
-Use the cases as arguments to a parameterized Swift Testing test so each
+Use the cases as arguments to a parameterised Swift Testing test so each
 requirement has its own test identity. This compiled example validates `Seq`;
 pass a custom backend token value and context to validate another implementation.
 
@@ -19,7 +19,7 @@ pass a custom backend token value and context to validate another implementation
 
 Configure the backend for ``ConformanceBodyFailure``. Contextual selectors infer
 that type from the check; explicit backend tokens may name it directly. The kit
-normalizes the backend's execution error through its error policy so direct and
+normalises the backend's execution error through its error policy so direct and
 combined error representations are tested against the same origin contract.
 
 Set a seed in ``BackendConformanceConfiguration`` for a deterministic run.
@@ -39,8 +39,8 @@ body invocation before reporting its backend failure. The TestKit accepts
 either correctly classified origin when body and backend failures race.
 
 Use ``BackendConformanceConfiguration/stress(iterationCount:seed:)`` for
-sanitizer or longer-running soak tests. Preserve a reported seed to replay a
-failure with the ordinary initializer.
+sanitiser or longer-running soak tests. Preserve a reported seed to replay a
+failure with the ordinary initialiser.
 
 ### Exercise Execution Policies
 

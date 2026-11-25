@@ -1,10 +1,10 @@
 # Terminal Storage
 
-Choose owned materialization, storage-view sinks or explicit raw-buffer terminals.
+Choose owned materialisation, storage-view sinks or explicit raw-buffer terminals.
 
 ## Overview
 
-For ordinary host-side use, materialize a source with
+For ordinary host-side use, materialise a source with
 `Array.init(_:using:with:)`. Elements are returned in row-major order.
 Synchronous execution writes directly into the Array's final storage;
 asynchronous execution owns temporary storage across the backend call.
@@ -14,66 +14,66 @@ let values = Array(source, using: .sequential())
 ```
 
 For nontrivial elements, the implementation tracks which slots were
-initialized so it can destroy exactly those elements if execution fails. When
-`Element` is `BitwiseCopyable`, a specialized implementation omits that tracking
-buffer because partially initialized storage can be discarded without element
+initialised so it can destroy exactly those elements if execution fails. When
+`Element` is `BitwiseCopyable`, a specialised implementation omits that tracking
+buffer because partially initialised storage can be discarded without element
 destruction.
 
-### Array Materialization Cost
+### Array Materialisation Cost
 
 `Array.init(unsafeUninitializedCapacity:initializingWith:)` provides access to
 final storage only for the duration of a synchronous closure. A synchronous
 backend fits within that scope, so `using: .sequential()` writes directly into
 the final allocation with no temporary element buffer or move. Nontrivial
-elements still require an O(*n*) Boolean initialization map for partial-failure
-cleanup. The `BitwiseCopyable` specialization omits that map as well.
+elements still require an O(*n*) Boolean initialisation map for partial-failure
+cleanup. The `BitwiseCopyable` specialisation omits that map as well.
 
-An asynchronous backend cannot run within that initialization scope. Its
-materialization path allocates O(*n*) temporary element storage, awaits execution,
+An asynchronous backend cannot run within that initialisation scope. Its
+materialisation path allocates O(*n*) temporary element storage, awaits execution,
 then moves every element into the Array in a second pass. Nontrivial elements
-also require the initialization map; `BitwiseCopyable` omits the map but not the
+also require the initialisation map; `BitwiseCopyable` omits the map but not the
 element scratch allocation or move.
 Empty sources return `[]` without allocating scratch or launching the backend.
 
 Use `Pull.drain(into:using:with:)` or
 `Pull.drain(initializing:using:with:)` with suitably managed storage when this
 asynchronous staging allocation and pass matter. Storage adapters can also provide owned
-materialization directly into their own final allocation, without an Array
+materialisation directly into their own final allocation, without an Array
 staging buffer or move.
 
 ### Read Borrowed Storage
 
-`Pull.init(shape:from:)` exposes an initialized `UnsafeBufferPointer` as a
+`Pull.init(shape:from:)` exposes an initialised `UnsafeBufferPointer` as a
 row-major source without copying it. The buffer count must equal `shape.size`.
 The rank-one `Pull.init(from:)` form derives its shape from the buffer count.
 
 The source captures only the pointer: it does not own or extend the storage
-lifetime. Keep the storage initialized and valid whenever the source may be
-evaluated, and do not mutate or deinitialize it while an operation may read it.
+lifetime. Keep the storage initialised and valid whenever the source may be
+evaluated, and do not mutate or deinitialise it while an operation may read it.
 Multiple evaluations observe the current contents rather than a snapshot.
 
-### Assign Initialized Storage
+### Assign Initialised Storage
 
 `Pull.drain(into:using:with:)` assigns into a buffer that already contains
-exactly `shape.size` initialized elements. Assignment is not initialization,
+exactly `shape.size` initialised elements. Assignment is not initialisation,
 including for primitive types. If execution fails, some slots may contain new
 values and others their previous values, but normal destruction of the entire
 buffer remains valid.
 
-### Initialize Raw Storage
+### Initialise Raw Storage
 
-`Pull.drain(initializing:using:with:)` initializes an uninitialized buffer
+`Pull.drain(initializing:using:with:)` initialises an uninitialised buffer
 exactly once per element on success. On failure, an unspecified subset may have
-been initialized.
+been initialised.
 
-The caller must not read the whole buffer as initialized after failure.
-Nontrivial elements require external per-slot tracking so exactly the initialized
+The caller must not read the whole buffer as initialised after failure.
+Nontrivial elements require external per-slot tracking so exactly the initialised
 elements can be destroyed. `BitwiseCopyable` storage may be discarded without
 element destruction.
 
-The corresponding `Pull` and `Push` raw-buffer initializers capture their buffer
+The corresponding `Pull` and `Push` raw-buffer initialisers capture their buffer
 pointers and carry explicit lifetime and concurrent-access contracts. The
-initializing `Push` additionally carries the partial-initialization contract.
+initialising `Push` additionally carries the partial-initialisation contract.
 
 > Warning: Raw terminals are deliberately low-level performance escape hatches.
 > Gangline does not extend pointer lifetimes or enforce exclusivity after a
@@ -88,14 +88,14 @@ consumed. A producer can create a fresh non-Sendable object for local use in one
 body; that is different from sharing an existing mutable object between bodies.
 
 At raw-buffer boundaries the caller supplies the lifetime, aliasing and
-synchronization guarantees that Swift cannot check through the pointer.
+synchronisation guarantees that Swift cannot check through the pointer.
 Those obligations extend to mutable state reachable through elements, not just
 the buffer slots. For example, two distinct slots can hold the same class
 instance. Transforms that mutate that instance may race even when the source
 only reads its buffer and the output slots are disjoint. Other aliases held by
 the caller can conflict in the same way.
 
-Use disjoint mutable state, synchronization, or an ordering that prevents
+Use disjoint mutable state, synchronisation, or an ordering that prevents
 conflicting accesses. The completion barrier orders finished work before
 subsequent reuse; it does not make conflicting accesses during execution safe.
 An unsafe pointer capture is not a checked ownership transfer, and retaining
@@ -104,28 +104,28 @@ the allocation does not resolve aliases to its elements or referenced objects.
 ### Paired Mutable Storage
 
 ``MutableStorageView`` pairs a nonthrowing source and sink over the same
-initialized logical storage. Their shapes and index mappings must match: a
+initialised logical storage. Their shapes and index mappings must match: a
 completed write through `sink` must be visible to a subsequent read through
-`source` at that index. The initializer checks equal shapes, but cannot verify
+`source` at that index. The initialiser checks equal shapes, but cannot verify
 storage identity or mappings. A snapshot source does not satisfy this contract.
 
 @Snippet(path: "MutableStorage", slice: "example")
 
 The view is a copyable handle, not an owning collection with value semantics.
 Copies share the endpoints and their backing storage; no copy-on-write or
-exclusive-access scope is introduced. It is suitable for initialized reusable
-scratch, not for tracking partially initialized allocations.
+exclusive-access scope is introduced. It is suitable for initialised reusable
+scratch, not for tracking partially initialised allocations.
 
 Endpoint factories determine ownership. A retained adapter must capture its
 owner independently in each endpoint, so an extracted source or sink remains
 valid after the view is discarded. Raw-buffer endpoints capture only pointers:
 wrapping them in a view does not extend the allocation's lifetime. Keep borrowed
-storage initialized and valid for every operation that may use either endpoint.
+storage initialised and valid for every operation that may use either endpoint.
 
 `Sendable` allows the endpoints to cross concurrency boundaries; it does not
 make shared mutable storage generally thread-safe. Concurrent reads are
-permitted. Writes must address disjoint logical storage or be synchronized;
-reads overlapping writes also require synchronization or a defined ordering.
+permitted. Writes must address disjoint logical storage or be synchronised;
+reads overlapping writes also require synchronisation or a defined ordering.
 Different indices alone do not prove disjoint storage if an adapter aliases
 them, or disjoint mutable state if elements reference the same object. The
 referenced-value obligations above still apply when an adapter retains its owner.
@@ -148,7 +148,7 @@ scratch layout.
 the sink reads the current destination value once, computes
 `combining(current, incoming)`, then writes the result back. The stored and
 incoming types may differ. Construction does not evaluate the endpoints,
-allocate storage, snapshot contents or change their ownership behavior.
+allocate storage, snapshot contents or change their ownership behaviour.
 
 For example, use `Push(into: view, combining: +)` to add contributions to existing
 values, or `combining: -` to subtract them. Routing remains independent: scatter
@@ -158,10 +158,10 @@ The weighted histogram in <doc:CombinatorReference> demonstrates repeated
 destinations with sequential execution. `Seq` applies updates in row-major
 contribution order. The combiner need not be associative or commutative for
 this ordered use. Untouched destinations keep their previous values; the
-endpoint neither initializes nor clears storage.
+endpoint neither initialises nor clears storage.
 
 > Warning: A combining sink is not atomic. Concurrent execution requires
-> disjoint updates or external synchronization of the complete read-modify-write
+> disjoint updates or external synchronisation of the complete read-modify-write
 > sequence. Different coordinates can still alias storage or mutable referenced
 > objects. Replacing a sequential backend with a concurrent one does not make
 > repeated destinations safe.

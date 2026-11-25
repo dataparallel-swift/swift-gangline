@@ -5,7 +5,7 @@ The historical names `reduceTree` and `reduceChunks` below now correspond to
 `reduceAll(..., strategy: .chunked(chunkCount: k), ...)`. The algorithm bodies
 and grouping are unchanged; the strategy also supplies `scratchCount(for:)`.
 
-> Subsequent client-adapter specialization removes the earlier full-program
+> Subsequent client-adapter specialisation removes the earlier full-program
 > chunk gap. Measurements below precede that change; see the follow-up at the
 > end before interpreting them as current limits of the upstream implementation.
 
@@ -19,7 +19,7 @@ validation jobs overlapped sibling timing samples. Sibling sources were not
 edited; only generated `.build` outputs were produced. Before/after snapshots
 are retained under upstream `.build/reduction-diagnostic/`.
 
-The isolated probe constructs inputs, runtime-selected Pulls and initialized
+The isolated probe constructs inputs, runtime-selected Pulls and initialised
 scratch outside measurement. Identity, square and gather stages compare exact
 tree/chunk grouping with loops and require exact results. Ten warmups precede
 51 samples in each of three rounds, with alternate round order reversed.
@@ -80,7 +80,7 @@ Runtime-selected closures are distinct from statically visible producers.
 ## Visible-Source Control
 
 The maintained `reduction serial` group compares exact grouping, common
-preinitialized input buffers and reused scratch without task dispatch. Release
+preinitialised input buffers and reused scratch without task dispatch. Release
 medians of 31 samples at 1,048,576 elements, ns/element:
 
 | Algorithm | Library | Matched raw loop |
@@ -99,7 +99,7 @@ closure allocations per fixture. Codegen checks explicitly report and cap
 that ceiling, not claim fusion. Explicit `throws(Failure)` annotations removed
 some conversion layers but did not restore fusion; this trial is not retained.
 Swift 6 language mode alone did not fix it. Recovering fusion requires weighing the
-tradeoff against reintroducing duplicated nonthrowing initializer bodies.
+tradeoff against reintroducing duplicated nonthrowing initialiser bodies.
 
 ## Par Sanity Check
 
@@ -127,7 +127,7 @@ Median uninstrumented microseconds at 65,536 elements, 42 samples per row:
 
 Tree value-and-gradient is about 2.7x faster than before; chunk timings are
 substantially unchanged. **Neither complete Gangline program matches its loop
-control.** Stored producers, materialization and other stages still need separate
+control.** Stored producers, materialisation and other stages still need separate
 investigation. Zero isolated reduction allocations do not explain all elapsed
 time or establish allocation-free whole programs.
 
@@ -179,7 +179,7 @@ Stock 6.3.3 full release/ASan/TSan suites pass 228 tests; 6.2.4/6.4.0 reduction
 filters pass 32. No upstream compiler changes were needed for this orchestration
 improvement. The separate Par capture/codegen investigation remains active.
 
-## Follow-Up: Client Adapter Specialization
+## Follow-Up: Client Adapter Specialisation
 
 Reviewed the sibling's `docs/REDUCTION-SPECIALIZATION.md`, adapter sources,
 controlled SpecializationProbe and retained IR summary. These are reported
@@ -209,6 +209,6 @@ not representative of every unannotated helper.
 The remaining approximately 7% is **whole-program tree versus its matched tree
 control**, not an isolated reduceTree measurement or tree versus chunks.
 Different tree/chunk grouping remains intentional. Bounds/overflow checks,
-first/later-level specialization, alias analysis and vectorization are candidates
+first/later-level specialisation, alias analysis and vectorisation are candidates
 for investigation, not established explanations. The Swift 6.4 endpoint issue is separate. Serial results
 do not settle Par task capture, async boundaries or GPU/compiler-AD lowering.

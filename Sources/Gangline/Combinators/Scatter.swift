@@ -24,7 +24,7 @@ import GanglineCore
 /// destinations must be supported by the destination and selected backend;
 /// concurrent collisions require a destination safe for concurrent repeated
 /// writes. This combinator supplies neither accumulation, per-element bounds
-/// checks nor synchronization for collisions.
+/// checks nor synchronisation for collisions.
 @inlinable
 public func scatter<let SourceRank: Int, let DestinationRank: Int, Failure: Error, Element>(
     into destination: Push<DestinationRank, Failure, Element>,
@@ -48,10 +48,10 @@ public func scatter<let SourceRank: Int, let DestinationRank: Int, Failure: Erro
 /// destinations must be supported by the destination and selected backend;
 /// concurrent collisions require a destination safe for concurrent repeated
 /// writes. For example, a read-modify-write accumulating destination can handle
-/// repeated indexes with sequential execution, but needs synchronization for
+/// repeated indexes with sequential execution, but needs synchronisation for
 /// concurrent execution. Neither scatter overload supplies accumulation or
 /// atomicity, allocates output storage, or reads an existing destination value.
-/// Routing adds no per-element bounds checks or collision synchronization.
+/// Routing adds no per-element bounds checks or collision synchronisation.
 /// This overload does not accept optional destinations; use
 /// ``scatter(into:shape:index:)`` for optional index-directed routing.
 @inlinable

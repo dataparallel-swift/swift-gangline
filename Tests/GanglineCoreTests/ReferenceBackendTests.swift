@@ -18,8 +18,8 @@ import Synchronization
 import Testing
 
 // These concurrent tests use atomics for their bookkeeping because Swift 6.3's
-// Linux ThreadSanitizer does not reliably recognize Synchronization.Mutex as
-// synchronization and can report false races in correctly locked counters.
+// Linux ThreadSanitizer does not reliably recognise Synchronisation.Mutex as
+// synchronisation and can report false races in correctly locked counters.
 
 private enum ReferenceBodyFailure: Error, Equatable, Sendable {
     case stopped(Int)

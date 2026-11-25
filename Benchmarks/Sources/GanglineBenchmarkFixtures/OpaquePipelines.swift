@@ -17,7 +17,7 @@ import Gangline
 /// Builds a pointwise pipeline behind a non-inlinable module boundary.
 ///
 /// This is intentionally unlike normal Gangline library code. The benchmark uses it to measure
-/// the cost of hiding pipeline construction from the caller's optimizer invocation.
+/// the cost of hiding pipeline construction from the caller's optimiser invocation.
 @inline(never)
 public func makeOpaquePointwisePipeline(
     count: Int

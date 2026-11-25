@@ -1,6 +1,6 @@
 # Getting Started
 
-Create, transform, and materialize a lazy Gangline source.
+Create, transform, and materialise a lazy Gangline source.
 
 ## Overview
 
@@ -52,7 +52,7 @@ suite:
 
 @Snippet(path: "GettingStarted", slice: "example")
 
-`Array.init(_:using:with:)` is the normal owned materialization boundary. It
+`Array.init(_:using:with:)` is the normal owned materialisation boundary. It
 produces elements in the source shape's row-major order.
 
 ## See Also

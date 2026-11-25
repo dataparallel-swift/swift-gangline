@@ -98,39 +98,39 @@ public struct Push<let Rank: Int, Failure: Error, Element>: Sendable {
         }
     }
 
-    /// Creates a sink that assigns into an initialized raw buffer.
+    /// Creates a sink that assigns into an initialised raw buffer.
     ///
-    /// The buffer must contain exactly `shape.size` initialized elements, stored
+    /// The buffer must contain exactly `shape.size` initialised elements, stored
     /// in row-major order. The returned `Push` captures the buffer pointer: do
     /// not let the sink outlive the buffer, and do not access the buffer by any
     /// other path while this sink is being drained. Assignment is not
-    /// initialization, even when `Element` is a primitive type; use
-    /// `init(shape:initializing:)` for uninitialized storage.
+    /// initialisation, even when `Element` is a primitive type; use
+    /// `init(shape:initializing:)` for uninitialised storage.
     /// Distinct slots can reference the same mutable object; the caller must
     /// also prevent conflicting accesses through aliases to such objects.
     ///
     /// If draining through this sink throws, some elements may already have been
     /// assigned and others may be unchanged. Because the buffer was already
-    /// initialized, normal buffer cleanup remains valid after failure.
+    /// initialised, normal buffer cleanup remains valid after failure.
     @inlinable
     public init(shape: Shape<Rank>, into buffer: UnsafeMutableBufferPointer<Element>) {
         self.init(shape, into: buffer)
     }
 
-    /// Creates a sink that initializes an uninitialized raw buffer.
+    /// Creates a sink that initialises an uninitialised raw buffer.
     ///
-    /// The buffer must have capacity for exactly `shape.size` uninitialized
+    /// The buffer must have capacity for exactly `shape.size` uninitialised
     /// elements, stored in row-major order. The returned `Push` captures the
     /// buffer pointer: do not let the sink outlive the buffer, and do not access
     /// the buffer by any other path while this sink is being drained.
     ///
-    /// On a successful drain, every element has been initialized exactly once.
+    /// On a successful drain, every element has been initialised exactly once.
     /// If the source, sink, or backend throws, an unspecified subset may have
-    /// been initialized. The whole buffer must not be read as initialized after
-    /// failure. Nontrivial elements require external initialization tracking for
+    /// been initialised. The whole buffer must not be read as initialised after
+    /// failure. Nontrivial elements require external initialisation tracking for
     /// correct destruction; `BitwiseCopyable` storage can be discarded without
     /// element destruction.
-    /// Initializing distinct slots does not establish exclusive ownership of
+    /// Initialising distinct slots does not establish exclusive ownership of
     /// any mutable objects referenced by their elements.
     @inlinable
     public init(shape: Shape<Rank>, initializing buffer: UnsafeMutableBufferPointer<Element>) {
@@ -206,7 +206,7 @@ public extension Push where Failure == Never {
         self._consume = consume
     }
 
-    /// Creates a non-throwing sink that assigns into an initialized raw buffer.
+    /// Creates a non-throwing sink that assigns into an initialised raw buffer.
     ///
     /// This overload lets the common non-throwing case infer `Failure == Never`.
     /// The buffer lifetime and exclusivity requirements are the same as the
@@ -216,15 +216,15 @@ public extension Push where Failure == Never {
         self.init(shape, into: buffer)
     }
 
-    /// Creates a non-throwing sink that initializes an uninitialized raw buffer.
+    /// Creates a non-throwing sink that initialises an uninitialised raw buffer.
     ///
-    /// The buffer must have capacity for exactly `shape.size` uninitialized
+    /// The buffer must have capacity for exactly `shape.size` uninitialised
     /// elements, stored in row-major order. The returned `Push` captures the
     /// buffer pointer: do not let the sink outlive the buffer, and do not access
     /// the buffer by any other path while this sink is being drained.
     ///
-    /// On a successful drain, every element has been initialized exactly once.
-    /// On failure, the partial-initialization contract is the same as the
+    /// On a successful drain, every element has been initialised exactly once.
+    /// On failure, the partial-initialisation contract is the same as the
     /// explicitly typed `init(shape:initializing:)` overload. This overload
     /// exists so context-free construction infers `Failure == Never`.
     @inlinable
@@ -255,7 +255,7 @@ public extension Push where Rank == 1 {
         }
     }
 
-    /// Creates a one-dimensional sink that assigns into an initialized raw buffer.
+    /// Creates a one-dimensional sink that assigns into an initialised raw buffer.
     ///
     /// This overload preserves an explicitly chosen failure type.
     @inlinable
@@ -263,10 +263,10 @@ public extension Push where Rank == 1 {
         self.init(_into: buffer)
     }
 
-    /// Creates a one-dimensional sink that initializes an uninitialized raw buffer.
+    /// Creates a one-dimensional sink that initialises an uninitialised raw buffer.
     ///
     /// This overload preserves an explicitly chosen failure type. The lifetime,
-    /// exclusivity, and partial-initialization caveats are the same as the shaped
+    /// exclusivity, and partial-initialisation caveats are the same as the shaped
     /// `init(shape:initializing:)` overload.
     @inlinable
     init(initializing buffer: UnsafeMutableBufferPointer<Element>) {
@@ -275,7 +275,7 @@ public extension Push where Rank == 1 {
 }
 
 public extension Push where Rank == 1, Failure == Never {
-    /// Creates a one-dimensional non-throwing sink that assigns into an initialized raw buffer.
+    /// Creates a one-dimensional non-throwing sink that assigns into an initialised raw buffer.
     ///
     /// This overload lets the common non-throwing case infer `Failure == Never`.
     /// The storage and concurrent-access requirements are the same as
@@ -285,9 +285,9 @@ public extension Push where Rank == 1, Failure == Never {
         self.init(_into: buffer)
     }
 
-    /// Creates a one-dimensional non-throwing sink that initializes an uninitialized raw buffer.
+    /// Creates a one-dimensional non-throwing sink that initialises an uninitialised raw buffer.
     ///
-    /// The lifetime, exclusivity, and partial-initialization caveats are the
+    /// The lifetime, exclusivity, and partial-initialisation caveats are the
     /// same as the shaped `init(shape:initializing:)` overload. This overload
     /// exists so context-free construction infers `Failure == Never`.
     @inlinable

@@ -57,7 +57,7 @@ public struct BackendConformanceConfiguration: Sendable {
     }
 
     /// A higher-iteration configuration with domains up to 256 elements,
-    /// intended for sanitizer and soak tests.
+    /// intended for sanitiser and soak tests.
     public static func stress(
         iterationCount: Int = 1000,
         seed: UInt64? = nil
@@ -160,7 +160,7 @@ public struct BackendFailureConformanceFixture<B: Backend> {
 
     package let matchesFailure: (B.BackendFailure) -> Bool
 
-    /// Creates a fixture with a predicate that recognizes the expected failure.
+    /// Creates a fixture with a predicate that recognises the expected failure.
     public init(
         context: B.Context,
         matchesFailure: @escaping (B.BackendFailure) -> Bool

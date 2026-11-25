@@ -12,8 +12,8 @@ also records the execution/effect decomposition and its compiler constraints.
 | Role | Responsibility |
 | --- | --- |
 | GanglineCore | Storage-agnostic Pull/Push endpoints and the backend execution contract |
-| Gangline | Combinators, paired mutable views, collectives and Array materialization |
-| Concrete storage package | Allocation layout, initialized ownership and construction cleanup |
+| Gangline | Combinators, paired mutable views, collectives and Array materialisation |
+| Concrete storage package | Allocation layout, initialised ownership and construction cleanup |
 | Adapter package | Shape/index mapping, representation conversion and owner-retaining endpoints |
 
 The MultiArray integration is an example, not a required dependency. An
@@ -27,9 +27,9 @@ the same Gangline interface.
 Index is a frozen, single-field wrapper over `InlineArray<Rank, Int>`. Library
 ownership permits value conformances while preserving inline coordinate storage.
 The frozen layout and inlinable implementation expose representative fixed-rank
-cases to external-client scalarization; this is a tested compiler property, not
+cases to external-client scalarisation; this is a tested compiler property, not
 a universal code-generation guarantee. Forwarding subscript accessors preserve
-fusion where ordinary get/set accessors inhibited Swift 6.4 optimization.
+fusion where ordinary get/set accessors inhibited Swift 6.4 optimisation.
 
 Ordinary array-literal conformance is intentionally absent: it weakens static
 length checking/rank inference and retained temporary array setup on Swift 6.2.
@@ -45,11 +45,11 @@ the supported cases in CI.
 Pull and Push describe indexed operations, not allocation layouts. Their
 closure-backed representation supports contiguous arrays and unboxed SoA
 without propagating an owner or allocator generic through every combinator.
-MutableStorageView groups two endpoints; it adds no allocation, synchronization,
+MutableStorageView groups two endpoints; it adds no allocation, synchronisation,
 or ownership mechanism. The supported usage and concurrency contract is in
 [Terminal Storage](../Sources/Gangline/Gangline.docc/Articles/TerminalStorage.md).
 
-Storage adapters retain an initialized owner in each endpoint independently.
+Storage adapters retain an initialised owner in each endpoint independently.
 This allows either endpoint to escape the paired wrapper without an additional
 owner field in Gangline. Borrowed pointer adapters remain possible and do not
 gain retention merely by being paired. Storage identity and index mapping are
@@ -60,7 +60,7 @@ endpoint in Gangline. The resulting value is an ordinary Push: routing and
 backends need no storage capability generic or update policy. Construction
 requires both read and write capabilities, whereas a replacing Push requires
 only its consumer. The adapter composes existing endpoints without another
-owner, allocation or synchronization mechanism; Core's raw-buffer assignment
+owner, allocation or synchronisation mechanism; Core's raw-buffer assignment
 primitive remains independent. Usage, failures and concurrency requirements
 belong in the Terminal Storage guide above.
 
@@ -86,7 +86,7 @@ mapping and exclusive access to referenced mutable state are separate concerns.
 Their caller-facing requirements belong in the Terminal Storage guide linked
 above; broader transfer annotations remain a separate design investigation.
 
-The prototype owner demonstrated asynchronous initialization, arbitrary-progress
+The prototype owner demonstrated asynchronous initialisation, arbitrary-progress
 cleanup and retained shaped endpoints. Its removal is deliberate: those
 capabilities belong to the concrete storage owner, not a second allocation
 implementation maintained by Gangline. No allocator protocol is needed to
@@ -107,16 +107,16 @@ internal launch or descriptor-validation pass. Public ordering, range validity,
 failure and metadata-lifetime contracts are in
 [Reductions](../Sources/Gangline/Gangline.docc/Articles/Reductions.md#ordered-segmented-fold).
 
-## Materialization and reusable storage
+## Materialisation and reusable storage
 
-Construction and initialized mutation are different roles. Materialization
-initializes previously uninitialized storage; reusable scratch replaces elements
-in an already initialized allocation. MutableStorageView models only the latter.
-Keeping those roles distinct prevents an initialization-only endpoint from
+Construction and initialised mutation are different roles. Materialisation
+initialises previously uninitialised storage; reusable scratch replaces elements
+in an already initialised allocation. MutableStorageView models only the latter.
+Keeping those roles distinct prevents an initialisation-only endpoint from
 being mistaken for a reusable read/write view.
 
 Parallel construction may complete an arbitrary subset before failure, so an
-initialized-prefix count alone cannot describe cleanup. The constructor's owner
+initialised-prefix count alone cannot describe cleanup. The constructor's owner
 must track and destroy exactly the completed elements when destruction is
 required. Representations needing no destruction can omit that tracking.
 Publication of a completed allocation follows the backend's completion barrier;
@@ -124,28 +124,28 @@ construction state is not a Gangline collective concern.
 
 An owner with asynchronous construction can expose its final allocation directly
 to a terminal and avoid an intermediate array or final relocation. Gangline
-retains the ergonomic Array initializer, but the standard Array construction
-scope cannot span an asynchronous launch. Its different materialization cost is
+retains the ergonomic Array initialiser, but the standard Array construction
+scope cannot span an asynchronous launch. Its different materialisation cost is
 documented in [Terminal Storage](../Sources/Gangline/Gangline.docc/Articles/TerminalStorage.md).
 
-Synchronous Array construction uses the standard initialization closure to expose
-the final allocation directly. The initialized count stays zero while the backend
-runs: sparse progress is not an initialized prefix. After a successful join, the
+Synchronous Array construction uses the standard initialisation closure to expose
+the final allocation directly. The initialised count stays zero while the backend
+runs: sparse progress is not an initialised prefix. After a successful join, the
 full count transfers destruction responsibility to Array; after failure, the
 constructor destroys exactly the flagged slots before leaving that closure with
 count zero. Bitwise-copyable elements need neither a flag allocation nor destruction.
 The asynchronous path retains temporary element storage and a final move.
 
-The initialization closure is deliberately nonthrowing. Swift 6.2 erases the
-standard initializer's rethrows to any Error even for a typed-throwing closure.
+The initialisation closure is deliberately nonthrowing. Swift 6.2 erases the
+standard initialiser's rethrows to any Error even for a typed-throwing closure.
 A typed do/catch records an optional failure inside the closure and rethrows it
 afterward, preserving the backend's Failure without a cast. On Swift 6.3/6.4 the
-specialized nonthrowing bitwise path reduces to one final Array allocation and a
+specialised nonthrowing bitwise path reduces to one final Array allocation and a
 visible output loop in the maintained codegen fixture, with no scratch allocation,
-copy/move pass or closure ownership overhead. The bitwise synchronous initializer
+copy/move pass or closure ownership overhead. The bitwise synchronous initialiser
 is explicitly always-inlined to expose the producer graph on 6.4; ordinary
 inlinable visibility alone left pipeline closures allocated at this boundary.
-Swift 6.2 still leaves the standard Array initialization scope out of line and
+Swift 6.2 still leaves the standard Array initialisation scope out of line and
 retains pipeline closures. Its gate checks the absence of element scratch/moves
 across the fixture module and reports that bounded fusion limitation rather than
 claiming the newer compilers' result.
@@ -155,7 +155,7 @@ on every operation. A reference-semantic, fixed-count buffer provides stable
 storage for retained source/sink pairs. Ordinary CoW collection mutation is not
 the intended shared sink: it may detach storage rather than update the allocation
 observed by the paired source. Merely capturing an owner supplies lifetime, not
-an exclusive-access scope or synchronization. An actor holding scratch must also
+an exclusive-access scope or synchronisation. An actor holding scratch must also
 account for reentrancy while a launch is suspended.
 
 Zero-copy transfer between a shared mutable owner and a value-semantic snapshot
@@ -173,12 +173,12 @@ backend launch; a later terminal drives the reduced output domain. Unlike a
 prepared whole-source reduction, its deferred result has no scratch lifetime
 dependency. Rank arithmetic is validated at construction; the rank-one/two/three
 forwarders supply statically known result ranks. Constructor layers stay inline
-so their captured source and combiner can specialize into the final consumer;
+so their captured source and combiner can specialise into the final consumer;
 the [axis-fold benchmarks](AXIS-REDUCTION-BENCHMARKS.md) record the codegen gate.
 Ordered-fold usage and failures belong to the
 [reduction guide](../Sources/Gangline/Gangline.docc/Articles/Reductions.md).
 
-Multi-pass reduction terminals accept caller-supplied initialized scratch and output endpoints.
+Multi-pass reduction terminals accept caller-supplied initialised scratch and output endpoints.
 There is no allocation-owning reduction overload and no generic scratch-count
 query. Different algorithms may require different sizes, layouts, or kinds of
 workspace. Pull.reduceAll selects an explicit ReduceAllStrategy, whose
@@ -190,18 +190,18 @@ statically known strategies can eliminate the selection branch. The usage contra
 For a level of n elements, the next level contains ceil(n / 2) elements and
 occupies the next contiguous region of scratch. Summing these region counts
 until the level size reaches one gives the scratch count. Distinct regions
-prevent a pass from overwriting operands still being read, and initialized
+prevent a pass from overwriting operands still being read, and initialised
 assignment leaves all slots destructible even after a partial failure. The
 completion barrier between passes publishes the preceding region. This simple
 O(n) layout deliberately favors transparent ordering and failure safety over
-scratch minimization.
+scratch minimisation.
 
 Tree passes drive direct backend bodies over stable scratch endpoints and
 captured region offsets. Only the first level evaluates the original source;
-later levels read materialized scratch. Avoiding per-level Pull reconstruction
+later levels read materialised scratch. Avoiding per-level Pull reconstruction
 does not change grouping, region layout or backend launch boundaries.
 
-The chunked strategy instead reserves one initialized
+The chunked strategy instead reserves one initialised
 slot per nonempty contiguous chunk, except empty/singleton sources need none.
 Each backend body owns a sequential chunk fold and replaces only its own slot.
 The completion barrier publishes those partials before one ordered scalar fold
@@ -209,7 +209,7 @@ reads them and commits to the sink. Scratch is O(k), and there are at most two
 launches. The local fold is directly inside the backend body to avoid introducing
 another erased producer boundary around the chunk loop. Explicit chunk count
 fixes grouping independently of the backend's task scheduling context; this is
-not an implicit optimization of the tree algorithm. Usage and storage/failure
+not an implicit optimisation of the tree algorithm. Usage and storage/failure
 contracts live in the reduction guide.
 
 Final scalar bodies read/fold scratch and consume the supplied sink directly,
@@ -241,10 +241,10 @@ Tokens select static requirements; they do not carry execution state. A selected
 backend has one body failure type and an error policy that injects and classifies
 body/backend errors without type erasure. Synchronous capability refines the
 async-callable interface and supplies a non-offloading bridge. There are two
-terminal implementations, not a Cartesian product of error specializations.
+terminal implementations, not a Cartesian product of error specialisations.
 Context types that should be shared across policies are declared independently
 of generic backend tokens. See [Fusion and Execution](../Sources/Gangline/Gangline.docc/Articles/FusionAndExecution.md)
-for selector usage, generic-call behavior and the precise completion/error
+for selector usage, generic-call behaviour and the precise completion/error
 contracts.
 
 ### Execution effects and policy selection
@@ -266,9 +266,9 @@ propagate the chosen Failure instead of recomputing a type-level error union.
 This removes the previous four-way Never overload families and rethrow helpers.
 
 One configured backend accepts one body failure type. A generic caller cannot
-retroactively select a different policy when specialized with Never: optimizer
-specialization does not change a declaration's thrown type. A nonthrowing-body
-overload may select BackendErrors explicitly. Fallible backends can centralize
+retroactively select a different policy when specialised with Never: optimiser
+specialisation does not change a declaration's thrown type. A nonthrowing-body
+overload may select BackendErrors explicitly. Fallible backends can centralise
 that choice in overloaded contextual selectors rather than duplicating it in
 every terminal. The built-in Seq and Par use BodyErrors.
 
@@ -281,25 +281,25 @@ the broader protocol. Independent protocols with an explicit async adapter and
 distinct sync/async operation names were viable alternatives, but would sacrifice
 implicit async substitutability or require longer terminal names.
 
-### Compiler and optimization constraints
+### Compiler and optimisation constraints
 
-Backend selectors and empty token initializers are inlinable as well as execution
+Backend selectors and empty token initialisers are inlinable as well as execution
 witnesses. Making only the loop visible can still retain closure allocation or
-metadata/witness/initializer calls at the selection boundary. The maintained
+metadata/witness/initialiser calls at the selection boundary. The maintained
 cross-module codegen gate checks a real synchronous Float pipeline's output loop
 for indirect calls and closure allocation/ownership overhead; this is a bounded
 code-generation result, not a timing or general zero-overhead claim.
 
 A concrete non-generic Never-body backend with a rank-generic InlineArray index
 closure crashed SILGen witness reabstraction on Linux Swift 6.2.4 and 6.3.3
-(`removingMoveOnlyWrapper`); the minimized case compiled on 6.4. Making the backend
+(`removingMoveOnlyWrapper`); the minimised case compiled on 6.4. Making the backend
 generic over body error or policy avoids that defect even when instantiated with
 Never. This is separate from the earlier throws(Never) producer-accessor issue.
 No unsafe cast or non-inlining workaround is required by the selected design.
 
 An exploratory comparison of direct Pull drains against routing through Push
 found zero entry-continuation closure allocations for both forms with synchronous
-Float rank-one and rank-three assignment/initialization on Swift 6.3.3 and 6.4.
+Float rank-one and rank-three assignment/initialisation on Swift 6.3.3 and 6.4.
 This superseded extra rank-three allocations observed before synchronous
 execution was introduced. It does not establish equivalence for async Par,
 throwing bodies, nontrivial elements, or the complete hot call graph. Pull drains
@@ -332,6 +332,6 @@ measurement rather than portable numeric thresholds.
 Task-boundary fusion is a separate performance concern, not a storage ownership
 prerequisite. Both Par's per-element body callback and the captured Pull producer
 graph can retain indirect calls inside child loops. Moving the callback to a
-range body alone does not recover producer specialization; the
+range body alone does not recover producer specialisation; the
 [investigation](TASK-BOUNDARY-FUSION.md) records those distinctions and
 rejected approaches.

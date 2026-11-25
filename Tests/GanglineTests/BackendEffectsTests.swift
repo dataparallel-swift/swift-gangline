@@ -101,7 +101,7 @@ private func checkedEffectSource() -> Pull<1, EffectBodyFailure, Int> {
     }
 }
 
-/// These narrow signatures pin the inferred error types as well as behavior.
+/// These narrow signatures pin the inferred error types as well as behaviour.
 private func syncBodyFailure() throws(EffectBodyFailure) {
     _ = try Array(checkedEffectSource(), using: .sequential())
 }

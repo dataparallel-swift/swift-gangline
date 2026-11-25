@@ -31,19 +31,19 @@
 /// Rank zero is valid. `Index()` is the single coordinate of a scalar
 /// `Shape<0>`.
 ///
-/// Supported optimized toolchains scalarize representative low-rank indexes to
+/// Supported optimised toolchains scalarise representative low-rank indexes to
 /// regular `Int` values, including across an opaque function boundary. This is
-/// compiler behavior rather than a semantic guarantee; the repository's
-/// optimized-IR checks protect the cases on which Gangline currently relies.
+/// compiler behaviour rather than a semantic guarantee; the repository's
+/// optimised-IR checks protect the cases on which Gangline currently relies.
 ///
 /// `Index([1, 2])` uses an inline-array literal, whose length is checked at
 /// compile time and can infer the rank. Bare array literals are intentionally
 /// unsupported: ordinary literal conformance loses static length checking and
 /// rank inference, and Swift 6.2 can retain temporary array setup even under
-/// optimization. Reconsider it separately when the compiler support floor changes.
+/// optimisation. Reconsider it separately when the compiler support floor changes.
 @frozen
 public struct Index<let Rank: Int>: Sendable, BitwiseCopyable {
-    /// Frozen inline storage lets external clients scalarize fixed-rank indices.
+    /// Frozen inline storage lets external clients scalarise fixed-rank indices.
     @usableFromInline
     var _components: InlineArray<Rank, Int>
 

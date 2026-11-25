@@ -27,7 +27,7 @@ public enum ExecutionError<BodyFailure: Error, BackendFailure: Error>: Error {
     case body(BodyFailure)
 
     /// The backend reported an error or execution outcome outside the body, for
-    /// example while launching, synchronizing, or observing cancellation.
+    /// example while launching, synchronising, or observing cancellation.
     case backend(BackendFailure)
 }
 

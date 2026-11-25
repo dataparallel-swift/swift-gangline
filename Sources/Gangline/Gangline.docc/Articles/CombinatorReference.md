@@ -44,7 +44,7 @@ sink consumes its result. A failure skips all later stages. The auxiliary
 sources and sink must have identical shapes and failure types.
 
 For inference-heavy expressions, bind the zipped source to a local value before
-mapping or draining it. This separates type-checking work without materializing
+mapping or draining it. This separates type-checking work without materialising
 any elements.
 
 Source and sink operands in one pointwise operation must have identical ranks,
@@ -78,7 +78,7 @@ route. Its `shape` is the contribution domain, not the destination shape.
 
 Only the index-directed overload can drop an element by returning `nil`.
 Both forms require valid destination coordinates and leave repeated-write
-behavior to the destination and backend. Neither provides accumulation or
+behaviour to the destination and backend. Neither provides accumulation or
 atomicity. `Push.init(into:combining:)` supplies non-atomic updates through a
 ``MutableStorageView`` without changing routing. For example, a weighted
 histogram can use a combining sink with sequential execution:

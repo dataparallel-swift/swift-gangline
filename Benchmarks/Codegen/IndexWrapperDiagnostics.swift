@@ -21,6 +21,6 @@ import IndexWrapperFixture
 #elseif MISSING_LITERAL_RANK
     let index: WrappedIndex = [1, 2]
 #elseif WRONG_LITERAL_COUNT
-    /// This type-checks; the initializer's precondition fails only at runtime.
+    /// This type-checks; the initialiser's precondition fails only at runtime.
     let index: WrappedIndex<2> = [1, 2, 3]
 #endif

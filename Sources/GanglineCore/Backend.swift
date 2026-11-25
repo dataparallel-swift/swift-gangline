@@ -22,7 +22,7 @@ public typealias Backend = AsynchronousBackend
 /// configuration for one execution.
 ///
 /// A production backend must make its ``parallelFor(_:with:_:)`` implementation
-/// available for cross-module specialization, normally by declaring the
+/// available for cross-module specialisation, normally by declaring the
 /// witness `@inlinable`. Gangline passes the fused pipeline to this method as
 /// `body`; if the implementation is opaque at the terminal call site, the
 /// compiler cannot inline that body into the backend's loop or kernel boundary,
@@ -30,7 +30,7 @@ public typealias Backend = AsynchronousBackend
 ///
 /// This is a performance requirement rather than a semantic condition that the
 /// protocol can enforce. Correctness-only reference backends may intentionally
-/// omit cross-module specialization. Any public or internal declarations used
+/// omit cross-module specialisation. Any public or internal declarations used
 /// by an `@inlinable` witness must have visibility permitted by Swift's usual
 /// `@inlinable` rules.
 public protocol AsynchronousBackend: Sendable {
@@ -43,7 +43,7 @@ public protocol AsynchronousBackend: Sendable {
     /// Failures originating in the backend rather than in the body.
     ///
     /// Examples include failures while allocating backend resources, launching
-    /// work, or synchronizing at the completion barrier. A backend that cannot
+    /// work, or synchronising at the completion barrier. A backend that cannot
     /// fail independently of the body uses `Never`. A backend that stops work
     /// because of task cancellation reports it through this type. `Never`
     /// excludes backend-origin cancellation failures; it does not mask task
@@ -79,7 +79,7 @@ public protocol AsynchronousBackend: Sendable {
     /// parallel loop construct. It communicates an unordered
     /// data-parallel loop and a backend scheduling or kernel boundary. It does
     /// not require a backend to use physical parallelism: a conforming reference
-    /// backend may serialize the calls while preserving these semantics.
+    /// backend may serialise the calls while preserving these semantics.
     ///
     /// Semantics:
     ///  - On success, `body(i)` ran exactly once for every index `i` in `shape`

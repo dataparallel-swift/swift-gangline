@@ -31,9 +31,9 @@ Container scratch paths are interpreted inside the container. See
 [validation instructions](../docs/VALIDATION.md) for examples.
 
 The matrix compares a direct loop with visible one- and four-map pipelines, an
-adjacent concrete-versus-generic `Seq` specialization pair, an opaque
+adjacent concrete-versus-generic `Seq` specialisation pair, an opaque
 cross-module pipeline, ranks one through three, reshape, bitwise and nontrivial
-`Array` materialization, light and heavier work on `Seq` and `Par`, and tree
+`Array` materialisation, light and heavier work on `Seq` and `Par`, and tree
 reduction. Reduction compares a direct loop with `Seq` and `Par`, separating
 per-call scratch allocation from explicit scratch reuse. A focused task-group
 matrix also measures empty group overhead, fixed contiguous chunk counts relative
@@ -48,19 +48,19 @@ range-body dispatch. These distinguish task-launch cost from indirect calls in
 the backend and lazy pipeline. The generic helpers constrain both the body and
 execution failures to `Never` and offer synchronous and asynchronous forms.
 Concrete and generic Seq comparisons both use the synchronous capability, so
-they do not conflate generic specialization with the inherited async bridge.
+they do not conflate generic specialisation with the inherited async bridge.
 
 The `reduction chunks` group compares the public `reduceAll` chunked strategy with
 hand-written raw-buffer and Pull-backed TaskGroup folds at matching chunk/task
-counts. All three reuse initialized partial storage and read the same input
+counts. All three reuse initialised partial storage and read the same input
 buffer. Library timings include the scalar sink launch; hand-written controls
 combine their partials directly in the caller. A matching algorithm is not a
 guarantee of matching code generation: retain both controls when investigating
-the remaining producer-specialization gap. `--smoke` also checks launch-dominated
+the remaining producer-specialisation gap. `--smoke` also checks launch-dominated
 small inputs; no machine-independent timing assertion is made.
 
 `--filter "axis reduce /"` compares lazy ordered axis folds with raw strided
-loops for every axis of rank-two/three materialized sources, using Seq and
+loops for every axis of rank-two/three materialised sources, using Seq and
 matched-task-count Par controls. Input and output buffers are preallocated;
 a final mapped value is written directly to each output. See the
 [axis-fold methodology and results](../docs/AXIS-REDUCTION-BENCHMARKS.md).
@@ -69,13 +69,13 @@ a final mapped value is written directly to each output. See the
 matching direct-buffer loops, using 128 balanced segments or 127 singleton
 segments followed by one long segment. Seq and TaskGroup controls reuse input,
 offset and output buffers, preserve grouping, and validate every output.
-Times are normalized by total input elements, not segment count. Par distributes
+Times are normalised by total input elements, not segment count. Par distributes
 output segments, so the skewed case deliberately exposes the lack of parallelism
 within one segment. Metadata/output allocation is outside kernel timing; task
 runtime allocations are not excluded. Run `--samples 31` for a longer sample.
 
 `--filter "reduction serial"` compares Seq chunk/tree terminals with exact-grouping
-raw-buffer controls and reused initialized scratch. These sources are statically
+raw-buffer controls and reused initialised scratch. These sources are statically
 visible at the terminal. Keep that distinct from runtime-selected stored Pulls
 in the sibling probe; see the
 [orchestration/allocation investigation](../docs/REDUCTION-OPTIMIZATION.md).
@@ -85,7 +85,7 @@ full-size run and its limitations, and the
 [task-boundary investigation](../docs/TASK-BOUNDARY-FUSION.md) for prior
 probes and rejected approaches.
 
-Run the structural optimized-code checks separately:
+Run the structural optimised-code checks separately:
 
 ```console
 scripts/check-codegen.sh
@@ -106,7 +106,7 @@ View-based combining sinks are checked both in direct drains and colliding
 serial scatters. A matched raw loop has the same numeric load/add/store counts;
 a replacement combiner erases its unused numeric read, and reference replacement
 has only the old-value load, store, retain and release of direct assignment.
-These are structural optimized-IR checks, not throughput measurements.
+These are structural optimised-IR checks, not throughput measurements.
 
 They also check constructor inference and compile-time rejection of invalid
 forms, then build the actual rank-two/three coordinate and transpose/reverse

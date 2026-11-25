@@ -57,7 +57,7 @@ qualify the actual composition rather than assuming every factory boundary fuses
 
 Compact layouts can be useful when footprint matters and collisions are rare.
 Padding can reduce false sharing between independent cells or words, but increases
-memory and cache footprint. Hot destinations still serialize regardless of padding.
+memory and cache footprint. Hot destinations still serialise regardless of padding.
 Private partial results followed by a merge, or explicitly grouped contributions,
 may be better than locking for heavily contended workloads.
 

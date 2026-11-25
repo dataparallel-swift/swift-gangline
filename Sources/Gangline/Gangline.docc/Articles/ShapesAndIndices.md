@@ -24,7 +24,7 @@ time. Construct common shapes with `Shape(n)`, `Shape(m, n)` or
 
 Bare array literals are not Index values. Ordinary literal conformance would
 lose compile-time component-count checking and rank inference; supported Swift
-6.2 compilers can also retain temporary array setup in optimized code. Use the
+6.2 compilers can also retain temporary array setup in optimised code. Use the
 constructors instead. `Index` supports equality, hashing and source-like string
 descriptions without allocating coordinate storage.
 
@@ -55,7 +55,7 @@ before they are passed to those APIs.
 
 Gangline checks some operation boundaries, but its low-level computation and
 routing primitives deliberately avoid implicit per-element bounds, collision,
-lifetime, and synchronization checks. This keeps validation policy explicit and
+lifetime, and synchronisation checks. This keeps validation policy explicit and
 keeps unchecked routing available as the performance primitive.
 
 ### Shape Agreement
@@ -71,7 +71,7 @@ counts match.
 
 ### Index Views and Routes
 
-View combinators derive one index domain from another without materializing
+View combinators derive one index domain from another without materialising
 elements. Gather maps each output index back to a source index. Scatter maps
 each source index forward to an optional sink index.
 
@@ -80,7 +80,7 @@ each source index forward to an optional sink index.
 Gather indexes must be in bounds. Non-`nil` scatter indexes must be in bounds
 and unique unless the destination explicitly supports concurrent repeated
 writes. These low-level operations add neither per-element bounds checks nor
-collision synchronization.
+collision synchronisation.
 
 @Snippet(path: "IndexRouting", slice: "example")
 

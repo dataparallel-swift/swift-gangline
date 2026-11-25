@@ -76,7 +76,7 @@ across escaping task closures are separate concerns.
 ## Public Chunk Reduction (2026-10-29)
 
 The chunked strategy of `Pull.reduceAll` exposes balanced contiguous chunk folds with explicit
-chunk count, reusable initialized O(k) scratch and a final scalar sink. It does
+chunk count, reusable initialised O(k) scratch and a final scalar sink. It does
 not change the tree strategy. The initial result is incorporated once in the final
 ordered fold, not once per chunk. The caller selects the strategy explicitly.
 The [reduction guide](../Sources/Gangline/Gangline.docc/Articles/Reductions.md)
@@ -92,7 +92,7 @@ scripts/run-benchmarks-linux.sh --smoke --filter 'reduction chunks'
 ```
 
 Linux AArch64 Noble, 16 active logical processors, release, 1,048,576
-preinitialized Double values, reused scratch, median of 31 samples. Each case
+preinitialised Double values, reused scratch, median of 31 samples. Each case
 checks the exact sum. The raw and Pull controls use one explicit TaskGroup and
 fold partials directly in the caller. The library uses Par for the intermediate
 pass and the final scalar sink, including that additional launch's overhead.

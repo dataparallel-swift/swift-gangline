@@ -176,7 +176,7 @@ private func runVisibleFourMaps<B: SynchronousBackend>(
 private func runConcreteSeqFourMaps(
     _ output: UnsafeMutableBufferPointer<Double>
 ) async -> Double {
-    // This concrete implementation controls the adjacent specialization benchmark.
+    // This concrete implementation controls the adjacent specialisation benchmark.
     let source = Pull(shape: Shape(output.count)) { index in Double(index[0]) }
     let pipeline = source
         .map { $0 * 2 }

@@ -89,17 +89,17 @@ public struct Pull<let Rank: Int, Failure: Error, Element>: Sendable {
         }
     }
 
-    /// Creates a source that reads an initialized raw buffer in row-major order.
+    /// Creates a source that reads an initialised raw buffer in row-major order.
     ///
-    /// The buffer must contain exactly `shape.size` initialized elements. The
+    /// The buffer must contain exactly `shape.size` initialised elements. The
     /// returned `Pull` captures its pointer but does not own or extend the
-    /// lifetime of its storage. Keep the storage initialized and valid whenever
+    /// lifetime of its storage. Keep the storage initialised and valid whenever
     /// the source may be evaluated, and do not let the source outlive it.
     ///
     /// Reads may happen concurrently and in any order. Do not mutate,
-    /// deinitialize, or otherwise access the storage incompatibly while an
+    /// deinitialise, or otherwise access the storage incompatibly while an
     /// operation may evaluate this source. The caller is responsible for any
-    /// synchronization required by concurrent access, including access to mutable
+    /// synchronisation required by concurrent access, including access to mutable
     /// objects referenced by elements. Distinct slots can hold the same object;
     /// reading a reference does not copy its object or transfer exclusive ownership.
     ///
@@ -113,7 +113,7 @@ public struct Pull<let Rank: Int, Failure: Error, Element>: Sendable {
     /// Produces the value at `index`.
     ///
     /// This is the primitive used by lazy combinators to compose indexed
-    /// computations without materializing intermediate storage. The index must
+    /// computations without materialising intermediate storage. The index must
     /// be within ``shape``; this low-level operation does not perform a separate
     /// bounds check.
     @inlinable
@@ -121,18 +121,18 @@ public struct Pull<let Rank: Int, Failure: Error, Element>: Sendable {
         try _produce(index)
     }
 
-    /// Assigns every element of this source into an initialized raw buffer.
+    /// Assigns every element of this source into an initialised raw buffer.
     ///
     /// This is a low-level terminal for callers that want direct control over
-    /// storage. The buffer must contain exactly `shape.size` initialized
+    /// storage. The buffer must contain exactly `shape.size` initialised
     /// elements, stored in row-major order. Its storage must remain valid and
     /// exclusively writable until this call returns or throws. Assignment is
-    /// not initialization, even when `Element` is a primitive type; use
-    /// ``drain(initializing:using:with:)`` for uninitialized storage.
+    /// not initialisation, even when `Element` is a primitive type; use
+    /// ``drain(initializing:using:with:)`` for uninitialised storage.
     ///
     /// On success, every element has been assigned exactly once. On failure,
     /// some elements may already have been assigned and others may be
-    /// unchanged. Because the buffer was already initialized, normal buffer
+    /// unchanged. Because the buffer was already initialised, normal buffer
     /// cleanup remains valid after failure.
     /// The raw buffer does not enforce isolation of mutable objects referenced
     /// by elements; prevent conflicting accesses through other aliases.
@@ -178,17 +178,17 @@ public struct Pull<let Rank: Int, Failure: Error, Element>: Sendable {
         }
     }
 
-    /// Initializes every element of an uninitialized raw buffer from this source.
+    /// Initialises every element of an uninitialised raw buffer from this source.
     ///
-    /// This is a low-level terminal for one-shot materialization. The buffer must
-    /// have capacity for exactly `shape.size` uninitialized elements, stored in
+    /// This is a low-level terminal for one-shot materialisation. The buffer must
+    /// have capacity for exactly `shape.size` uninitialised elements, stored in
     /// row-major order. Its storage must remain valid and exclusively writable
     /// until this call returns or throws.
     ///
-    /// On success, every element has been initialized exactly once. On failure,
-    /// an unspecified subset may have been initialized. The whole buffer must
-    /// not be read as initialized after failure. Storage containing nontrivial
-    /// elements must track and destroy exactly those initialized elements
+    /// On success, every element has been initialised exactly once. On failure,
+    /// an unspecified subset may have been initialised. The whole buffer must
+    /// not be read as initialised after failure. Storage containing nontrivial
+    /// elements must track and destroy exactly those initialised elements
     /// before deallocation; this operation does not provide that tracking.
     /// Storage containing `BitwiseCopyable` elements may be discarded without
     /// element destruction.
@@ -249,7 +249,7 @@ public extension Pull where Failure == Never {
         self._produce = produce
     }
 
-    /// Creates a non-throwing source that reads an initialized raw buffer.
+    /// Creates a non-throwing source that reads an initialised raw buffer.
     ///
     /// This overload lets the common non-throwing case infer `Failure == Never`.
     /// The buffer count, lifetime, and concurrent-access requirements are the
@@ -273,7 +273,7 @@ public extension Pull where Rank == 1 {
         }
     }
 
-    /// Creates a one-dimensional source that reads an initialized raw buffer.
+    /// Creates a one-dimensional source that reads an initialised raw buffer.
     ///
     /// This overload preserves an explicitly chosen failure type. The returned
     /// source does not own the storage; its lifetime and concurrent-access
@@ -285,7 +285,7 @@ public extension Pull where Rank == 1 {
 }
 
 public extension Pull where Rank == 1, Failure == Never {
-    /// Creates a one-dimensional non-throwing source from an initialized raw
+    /// Creates a one-dimensional non-throwing source from an initialised raw
     /// buffer.
     ///
     /// This overload lets the common non-throwing case infer `Failure == Never`.

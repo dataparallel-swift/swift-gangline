@@ -133,7 +133,9 @@ the final allocation directly. The initialised count stays zero while the backen
 runs: sparse progress is not an initialised prefix. After a successful join, the
 full count transfers destruction responsibility to Array; after failure, the
 constructor destroys exactly the flagged slots before leaving that closure with
-count zero. Bitwise-copyable elements need neither a flag allocation nor destruction.
+count zero. Bitwise-copyable elements do not need partial destruction. When
+the execution failure type is `Never`, the only returning path has completed
+every slot. Neither case needs a flag allocation.
 The asynchronous path retains temporary element storage and a final move.
 
 The initialisation closure is deliberately nonthrowing. Swift 6.2 erases the

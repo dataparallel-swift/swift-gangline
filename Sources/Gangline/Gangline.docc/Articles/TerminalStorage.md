@@ -13,26 +13,24 @@ asynchronous execution owns temporary storage across the backend call.
 let values = Array(source, using: .sequential())
 ```
 
-For nontrivial elements, the implementation tracks which slots were
-initialised so it can destroy exactly those elements if execution fails. When
-`Element` is `BitwiseCopyable`, a specialised implementation omits that tracking
-buffer because partially initialised storage can be discarded without element
-destruction.
+When execution can fail and elements need destruction, Array tracks which
+slots were initialised so it can clean up after a failure. It skips tracking
+when the backend's **execution** failure type (`B.Failure`) is `Never`, or when
+`Element` is `BitwiseCopyable`. An infallible backend alone is not enough:
+a throwing producer can still leave partially initialised storage.
 
 ### Array Materialisation Cost
 
 `Array.init(unsafeUninitializedCapacity:initializingWith:)` provides access to
 final storage only for the duration of a synchronous closure. A synchronous
 backend fits within that scope, so `using: .sequential()` writes directly into
-the final allocation with no temporary element buffer or move. Nontrivial
-elements still require an O(*n*) Boolean initialisation map for partial-failure
-cleanup. The `BitwiseCopyable` specialisation omits that map as well.
+the final allocation with no temporary element buffer or move. When tracking is
+needed, it uses an O(*n*) Boolean initialisation map.
 
 An asynchronous backend cannot run within that initialisation scope. Its
 materialisation path allocates O(*n*) temporary element storage, awaits execution,
-then moves every element into the Array in a second pass. Nontrivial elements
-also require the initialisation map; `BitwiseCopyable` omits the map but not the
-element scratch allocation or move.
+then moves every element into the Array in a second pass. Omitting the
+initialisation map does not remove the element scratch allocation or move.
 Empty sources return `[]` without allocating scratch or launching the backend.
 
 Use `Pull.drain(into:using:with:)` or

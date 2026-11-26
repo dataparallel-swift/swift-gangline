@@ -21,6 +21,7 @@ public extension Array {
     /// elements on failure. Producer errors are body failures; the backend's
     /// error policy determines the thrown type. All started work joins before
     /// this initialiser returns or throws.
+    /// Nonthrowing execution (`B.Failure == Never`) needs no initialisation flags.
     /// An empty source returns an empty Array without launching the backend.
     /// Omit `context` to use ``AsynchronousBackend/defaultContext`` or pass an explicit
     /// context to select runtime backend state.
@@ -40,40 +41,46 @@ public extension Array {
         }
 
         let elements = UnsafeMutableBufferPointer<Element>.allocate(capacity: count)
-        let initialized = UnsafeMutableBufferPointer<Bool>.allocate(capacity: count)
-        initialized.initialize(repeating: false)
-        var elementsWereMoved = false
         defer {
-            if !elementsWereMoved {
+            elements.deallocate()
+        }
+
+        if B.Failure.self == Never.self {
+            try await pull.drain(initializing: elements, using: backend, with: context)
+        } else {
+            let initialized = UnsafeMutableBufferPointer<Bool>.allocate(capacity: count)
+            initialized.initialize(repeating: false)
+            defer {
+                initialized.deinitialize()
+                initialized.deallocate()
+            }
+
+            let flags = fill(shape: shape, repeating: true).setFailureType(to: Failure.self)
+            let source = zip(pull, flags)
+            let sink = contrazip(
+                Push<Rank, Failure, Element>(shape: shape, initializing: elements),
+                Push<Rank, Failure, Bool>(shape: shape, into: initialized)
+            )
+            do throws(B.Failure) {
+                try await sink.drain(from: source, using: backend, with: context)
+            } catch {
                 for offset in 0 ..< count where initialized[offset] {
                     elements.baseAddress!.advanced(by: offset).deinitialize(count: 1)
                 }
+                throw error
             }
-            elements.deallocate()
-            initialized.deinitialize()
-            initialized.deallocate()
         }
 
-        let flags = fill(shape: shape, repeating: true).setFailureType(to: Failure.self)
-        let source = zip(pull, flags)
-        let sink = contrazip(
-            Push<Rank, Failure, Element>(shape: shape, initializing: elements),
-            Push<Rank, Failure, Bool>(shape: shape, into: initialized)
-        )
-        try await sink.drain(from: source, using: backend, with: context)
-
-        let result = Array(unsafeUninitializedCapacity: count) { buffer, initializedCount in
+        self = Array(unsafeUninitializedCapacity: count) { buffer, initializedCount in
             buffer.baseAddress!.moveInitialize(from: elements.baseAddress!, count: count)
             initializedCount = count
         }
-        elementsWereMoved = true
-        self = result
     }
 
     /// Materialises directly into the Array's final storage using a synchronous backend.
     ///
-    /// Per-slot initialisation flags allow exact cleanup after a partial
-    /// failure; there is no temporary element buffer or final move. Empty
+    /// Fallible execution uses per-slot initialisation flags for partial-failure
+    /// cleanup. There is no temporary element buffer or final move. Empty
     /// sources return without allocating flags or launching the backend.
     @inlinable
     init<let Rank: Int, Failure: Error, B: SynchronousBackend>(
@@ -88,31 +95,37 @@ public extension Array {
             return
         }
 
-        let initialized = UnsafeMutableBufferPointer<Bool>.allocate(capacity: count)
-        initialized.initialize(repeating: false)
+        let initialized = B.Failure.self == Never.self ? nil : UnsafeMutableBufferPointer<Bool>.allocate(capacity: count)
+        initialized?.initialize(repeating: false)
         defer {
-            initialized.deinitialize()
-            initialized.deallocate()
+            initialized?.deinitialize()
+            initialized?.deallocate()
         }
 
         // Keep the closure nonthrowing: Swift 6.2 erases Array rethrows to any Error.
         var failure: B.Failure?
         self = Array(unsafeUninitializedCapacity: count) { buffer, initializedCount in
-            let flags = fill(shape: shape, repeating: true).setFailureType(to: Failure.self)
-            let source = zip(pull, flags)
-            let sink = contrazip(
-                Push<Rank, Failure, Element>(shape: shape, initializing: buffer),
-                Push<Rank, Failure, Bool>(shape: shape, into: initialized)
-            )
             do throws(B.Failure) {
-                try sink.drain(from: source, using: backend, with: context)
+                if let initialized {
+                    let flags = fill(shape: shape, repeating: true).setFailureType(to: Failure.self)
+                    let source = zip(pull, flags)
+                    let sink = contrazip(
+                        Push<Rank, Failure, Element>(shape: shape, initializing: buffer),
+                        Push<Rank, Failure, Bool>(shape: shape, into: initialized)
+                    )
+                    try sink.drain(from: source, using: backend, with: context)
+                } else {
+                    try pull.drain(initializing: buffer, using: backend, with: context)
+                }
                 initializedCount = count
             } catch {
                 failure = error
                 // The backend has joined. Array owns no elements yet, so destroy
                 // exactly the completed slots before its empty allocation unwinds.
-                for offset in 0 ..< count where initialized[offset] {
-                    buffer.baseAddress!.advanced(by: offset).deinitialize(count: 1)
+                if let initialized {
+                    for offset in 0 ..< count where initialized[offset] {
+                        buffer.baseAddress!.advanced(by: offset).deinitialize(count: 1)
+                    }
                 }
             }
         }

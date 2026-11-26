@@ -130,6 +130,7 @@ CONTRAMAP_FOUR_IR="$(extract_mangled_function visibleContramapFour)"
 CONTRAMAP_FIVE_IR="$(extract_mangled_function visibleContramapFive)"
 CONTRAMAP_SIX_IR="$(extract_mangled_function visibleContramapSix)"
 SYNC_ARRAY_IR="$(extract_mangled_function visibleSynchronousArrayy)"
+SYNC_REFERENCE_ARRAY_IR="$(extract_mangled_function visibleSynchronousReferenceArrayy)"
 SYNC_CHUNKS_IR="$(extract_mangled_function visibleSynchronousChunkReduction)"
 SYNC_TREE_IR="$(extract_mangled_function visibleSynchronousTreeReduction)"
 AXIS_MATRIX_IR="$(extract_mangled_function visibleMatrixAxisReduction)"
@@ -147,6 +148,7 @@ BROADCAST_IR="$(extract_mangled_function visibleSynchronousBroadcast)"
 [[ -n "${OPAQUE_PIPELINE_IR}" ]] || fail "opaque pipeline probe marker is missing"
 [[ -n "${SYNC_TERMINAL_IR}" ]] || fail "synchronous terminal implementation is missing"
 [[ -n "${SYNC_ARRAY_IR}" ]] || fail "synchronous Array implementation is missing"
+[[ -n "${SYNC_REFERENCE_ARRAY_IR}" ]] || fail "synchronous reference Array implementation is missing"
 [[ -n "${SYNC_CHUNKS_IR}" ]] || fail "synchronous chunk reduction implementation is missing"
 [[ -n "${SYNC_TREE_IR}" ]] || fail "synchronous tree reduction implementation is missing"
 
@@ -276,13 +278,16 @@ if grep -Eq '^target triple = "aarch64[^"]*-linux-' "${IR_PATH}"; then
   RANK_TWO_NOTE='vectorised checked load/add/store loop'
 fi
 
-ARRAY_IR="${SYNC_ARRAY_IR}"
-ARRAY_NOTE='one final buffer allocation, no scratch, element move or closure overhead'
+SYNC_REFERENCE_ARRAY_IR+=$'\n'"$(extract_mangled_function 'GanglineE_5using.*ArrayProbeReference')"
+ARRAY_BODIES=("${SYNC_ARRAY_IR}" "${SYNC_REFERENCE_ARRAY_IR}")
+MAX_ARRAY_ALLOCATIONS=1
+ARRAY_NOTE='one final buffer allocation each for bitwise and reference elements, no flags or temporary element storage'
 if swiftc --version | grep -Eq 'Swift version 6\.2\.'; then
-  # Swift 6.2 leaves the standard Array initialiser and pipeline closures out of
-  # line. Check storage across this fixture module; report the fusion limitation.
-  ARRAY_IR="$(<"${IR_PATH}")"
-  ARRAY_NOTE='one final buffer allocation, no scratch or move; Swift 6.2 retains pipeline closures'
+  # Swift 6.2 outlines the standard Array initialiser, which can be shared by
+  # both element types. Check storage across this fixture module.
+  ARRAY_BODIES=("$(<"${IR_PATH}")")
+  MAX_ARRAY_ALLOCATIONS=2
+  ARRAY_NOTE='one final buffer allocation each, no flags or temporary element storage; Swift 6.2 retains pipeline closures'
 else
   if grep -Eq 'call [^@]* %[[:alnum:]_.]+\(|swift_allocObject|swift_retain|swift_release' <<<"${SYNC_ARRAY_IR}"; then
     fail "synchronous Array materialization retained closure overhead"
@@ -291,11 +296,14 @@ else
     fail "synchronous Array materialization did not expose its output loop"
   fi
 fi
-if grep -Eq 'swift_slowAlloc|swift_slowDealloc|llvm\.memcpy|llvm\.memmove' <<<"${ARRAY_IR}"; then
-  fail "synchronous Array materialization retained scratch or an element move"
-fi
-ARRAY_ALLOCATIONS="$(grep -Ec 'call .*allocateBufferUninitialized' <<<"${ARRAY_IR}" || true)"
-[[ "${ARRAY_ALLOCATIONS}" == 1 ]] || fail "synchronous Array materialization must allocate only its final buffer"
+for array in "${ARRAY_BODIES[@]}"; do
+  if grep -Eq 'swift_slowAlloc|swift_slowDealloc|llvm\.memcpy|llvm\.memmove' <<<"${array}"; then
+    fail "synchronous Array materialization retained scratch, flags or an element move"
+  fi
+  ARRAY_ALLOCATIONS="$(grep -Ec 'call .*allocateBufferUninitialized' <<<"${array}" || true)"
+  [[ "${ARRAY_ALLOCATIONS}" -ge 1 && "${ARRAY_ALLOCATIONS}" -le "${MAX_ARRAY_ALLOCATIONS}" ]] ||
+    fail "synchronous Array materialization must allocate only its final buffer"
+done
 
 REDUCTION_NOTE='visible folds, no indirect calls or closure allocation'
 for reduction in "${SYNC_CHUNKS_IR}" "${SYNC_TREE_IR}"; do

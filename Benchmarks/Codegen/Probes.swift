@@ -273,6 +273,12 @@ public func visibleSynchronousArray(_ count: Int) -> [Double] {
     return Array(source, using: .sequential())
 }
 
+public final class ArrayProbeReference: Sendable {}
+
+public func visibleSynchronousReferenceArray(_ count: Int, _ value: ArrayProbeReference) -> [ArrayProbeReference] {
+    Array(fill(shape: Shape(count), repeating: value), using: .sequential())
+}
+
 public func visibleSynchronousChunkReduction(
     _ input: UnsafeBufferPointer<Double>,
     _ workspace: UnsafeMutableBufferPointer<Double>,

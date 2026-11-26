@@ -207,6 +207,8 @@ fan-out.
 ### Index Routing
 
 - ``gather(_:shape:index:)``
+- ``Pull/expand(along:offsets:to:)``
+- ``Pull/expand(along:offsets:into:using:with:)``
 - ``scatter(into:shape:index:)``
 - ``scatter(into:shape:)``
 

@@ -74,6 +74,15 @@ output segments, so the skewed case deliberately exposes the lack of parallelism
 within one segment. Metadata/output allocation is outside kernel timing; task
 runtime allocations are not excluded. Run `--samples 31` for a longer sample.
 
+`--filter "segmented expand /"` compares binary search and `gather` over
+prepared segment IDs against direct segment writes (`fill`), on Seq and Par.
+Search and gather recompute the per-segment division at each output; direct
+writes produce it once per nonempty segment. ID preparation is measured
+separately into an existing buffer: it excludes allocation and initialisation,
+and requires one `Int` per output position. Cases cover 128 and 4096 balanced
+segments and 4095 singleton segments followed by one long segment. All cases
+report time per output element and check every written slot.
+
 `--filter "reduction serial"` compares Seq chunk/tree terminals with exact-grouping
 raw-buffer controls and reused initialised scratch. These sources are statically
 visible at the terminal. Keep that distinct from runtime-selected stored Pulls

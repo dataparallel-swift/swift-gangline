@@ -124,9 +124,59 @@ and range obligations remain satisfied.
 
 Overlapping ranges are safe as reads when the underlying source supports those
 reads. The transpose of segmented sum then adds cotangent contributions from
-all containing segments; simple one-value-per-input expansion applies only to
-a partition. This fold does not provide accumulation or synchronisation for
-such a reverse operation.
+all containing segments. This fold does not provide accumulation or
+synchronisation for such a reverse operation.
+
+### Expand A Partition
+
+Expansion repeats each segment value over its range. Unlike `broadcast(to:)`,
+the number of repetitions can vary by segment. Unlike segmented folding,
+expansion needs a full partition with exactly one owner per output coordinate.
+Reuse the offsets from the forward fold when they describe a full partition.
+
+Expansion is the transpose of summation over such a partition. To reverse a
+mean, divide each segment's incoming cotangent by its length first. Neither
+form evaluates the division for empty segments.
+
+#### Use A Lazy View
+
+Use ``Pull/expand(along:offsets:to:)`` when a downstream combinator needs a
+source or when only some outputs will be read. Pass the original axis extent
+explicitly so the new shape can be formed without reading metadata.
+
+@Snippet(path: "SegmentedExpansion", slice: "example")
+
+Each output binary-searches its segment in O(log *s*) offset reads for *s*
+segments. If the partition is reused and lookup dominates, prepare a segment ID
+for each coordinate along the expanded axis, share those IDs across lines, and
+use `gather` for O(1) lookup. IDs trade preparation and storage for faster lookup;
+they do not cache the segment value. If the producer itself is expensive,
+materialise the per-segment values separately.
+
+#### Write Directly To A Sink
+
+Use ``Pull/expand(along:offsets:into:using:with:)`` when writing the entire
+partition to a sink. The sink supplies the expanded extent and can apply
+further transformations or index routing to each write.
+
+@Snippet(path: "SegmentedExpansion", slice: "direct")
+
+This form launches one backend invocation per segment per line. Each invocation
+reads the two boundaries even for an empty segment. For nonempty segments, it
+produces the value once and writes the entire range. This takes O(*s* + *n*)
+work per line for *s* segments and *n* output elements, without an ID buffer.
+Producing once helps when the source is expensive. Balanced lengths give a
+parallel backend more opportunity to share work; for cheap values, try the
+sequential backend too, since scheduling can cost more than writing the ranges.
+For highly skewed data, one long segment can dominate parallel execution.
+Driving the lazy view or a prepared gather over output indices instead exposes
+parallelism within a segment at the cost of repeated value production.
+
+Offsets are an unchecked contract; invalid offsets can cause out-of-bounds or
+overlapping writes. Keep metadata consistent during the terminal, and make
+sure sink routing and aliased storage do not introduce conflicting accesses.
+Disjoint logical output ranges alone do not guarantee disjoint writes after
+routing.
 
 ### Whole-Source Tree Reduction
 

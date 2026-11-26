@@ -1444,6 +1444,7 @@ private func makeBenchmarks(configuration: Configuration) -> [Benchmark] {
         taskCount: processorCount
     ))
     benchmarks.append(contentsOf: makeSegmentedReductionBenchmarks(count: configuration.rank1Count, taskCount: processorCount))
+    benchmarks.append(contentsOf: makeSegmentedExpansionBenchmarks(count: configuration.rank1Count, taskCount: processorCount))
     benchmarks.append(contentsOf: makeShapedReductionBenchmarks(rectangle, chunks: processorCount))
     benchmarks.append(contentsOf: makeShapedReductionBenchmarks(volume, chunks: processorCount))
     return benchmarks

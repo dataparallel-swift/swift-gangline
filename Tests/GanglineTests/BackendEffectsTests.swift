@@ -164,4 +164,22 @@ struct BackendEffectsTests {
         let checked = Pull<1, EffectBodyFailure, Int>(shape: Shape(1)) { _ in 2 }
         #expect(try Array(checked, using: .effectSync(), with: context) == [2])
     }
+
+    @Test func expansionForwardsContextAndPreservesFailureOrigins() async {
+        typealias Error = ExecutionError<EffectBodyFailure, EffectLaunchFailure>
+        let source = checkedEffectSource()
+        let offsets = Pull<1, EffectBodyFailure, Int>(from: [0, 2, 2, 3])
+        let sink = Push<1, EffectBodyFailure, Int>(shape: Shape(3), discarding: Int.self)
+        await #expect(throws: Error.backend(.unavailable)) {
+            try await source.expand(offsets: offsets, into: sink, using: .effectAsync())
+        }
+        await #expect(throws: Never.self) {
+            try await source.expand(offsets: offsets, into: sink, using: .effectAsync(), with: EffectContext(failLaunch: false))
+        }
+
+        let nonempty = Pull<1, EffectBodyFailure, Int>(from: [0, 1, 2, 3])
+        #expect(throws: Error.body(.rejected)) {
+            try source.expand(offsets: nonempty, into: sink, using: .effectSync(), with: EffectContext(failLaunch: false))
+        }
+    }
 }

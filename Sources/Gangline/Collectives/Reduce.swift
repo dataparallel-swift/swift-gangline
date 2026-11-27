@@ -121,7 +121,11 @@ public extension Pull {
 public extension Pull where Rank == 1 {
     /// Lazily folds a vector into a scalar source, in increasing coordinate order.
     ///
-    /// Shares the ordered-fold and failure contract described in <doc:Reductions>.
+    /// - Warning: Each read repeats the entire serial fold, even when the
+    ///   scalar is drained with a parallel backend. For a one-shot reduction
+    ///   that can safely regroup its work, consider `reduceAll`.
+    ///
+    /// See <doc:Reductions#Reducing-a-Vector> for the trade-offs.
     @inlinable
     @inline(__always)
     func reduce<Result: Sendable>(

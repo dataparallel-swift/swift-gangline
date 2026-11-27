@@ -57,8 +57,7 @@ typed `Failure`, stopping that output at its first failure. No scratch or
 intermediate element array is needed. Arithmetic and routing after the fold
 remain lazy, as in the reversed row means above. Draining through a backend can
 evaluate different outputs concurrently, but never changes the order within a
-fold. Rank-one input has just one output and therefore no output-level
-parallelism. The fold itself adds no cancellation checks.
+fold. The fold itself adds no cancellation checks.
 
 Source rank must be positive and the axis must be in `0..<Rank`. Source ranks
 one through three infer result ranks zero through two. Higher ranks use return
@@ -71,6 +70,20 @@ let totals: Pull<3, Never, Double> = rankFourSource.reduce(along: 2, 0, +)
 
 The general form checks at construction that result rank equals source rank
 minus one. Result shapes follow the normal `Shape` size constraints.
+
+### Reducing a Vector
+
+On a rank-one source, `reduce` returns a scalar `Pull`. It performs one serial
+left fold even under a parallel backend, and every read reruns the fold. Keep it
+when left-to-right evaluation matters, when the accumulator has a different
+type from the elements, or when the scalar should stay lazy for composition.
+
+For a one-shot reduction that can safely regroup its work, use `reduceAll`.
+It can parallelise work within the vector, writes once to an explicit scalar
+sink, and needs caller-provided scratch. Regrouping can change the result,
+including for floating-point addition. See
+<doc:Reductions#Whole-Source-Strategy-Selection> for grouping and workspace, and
+<doc:Reductions#Fuse-The-Final-Commit> for a compiled example.
 
 ### Ordered Segmented Fold
 

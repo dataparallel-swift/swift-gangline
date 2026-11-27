@@ -63,6 +63,38 @@ func weightedHistogram() -> [Double] {
 
 // snippet.end
 
+// snippet.gatherTranspose
+
+func gatherAndTranspose() -> (gathered: [Int], cotangent: [Int]) {
+    let source = Pull(from: [10, 20, 30, 40]).reshape(to: Shape(2, 2))
+    let routes = Pull(from: [Index(1, 0), Index(0, 0), Index(1, 0)])
+    let gathered = Array(gather(source, at: routes), using: .sequential())
+
+    let incoming = Pull(from: [1, 2, 4])
+    var cotangent = [Int](repeating: 0, count: source.shape.size)
+    cotangent.withUnsafeMutableBufferPointer { buffer in
+        let storage = MutableStorageView(
+            source: Pull(shape: source.shape, from: UnsafeBufferPointer(buffer)),
+            sink: Push(shape: source.shape, into: buffer)
+        )
+        let accumulating = Push(into: storage, combining: +)
+        scatter(into: accumulating, at: routes).drain(from: incoming, using: .sequential())
+    }
+    return (gathered, cotangent)
+}
+
+// snippet.end
+
+@Test
+func gatherTransposeExample() {
+    let (gathered, cotangent) = gatherAndTranspose()
+    #expect(gathered == [30, 10, 30])
+    #expect(cotangent == [2, 0, 5, 0])
+    let left = Swift.zip(gathered, [1, 2, 4]).reduce(0) { $0 + $1.0 * $1.1 }
+    let right = Swift.zip([10, 20, 30, 40], cotangent).reduce(0) { $0 + $1.0 * $1.1 }
+    #expect(left == right)
+}
+
 @Test
 func weightedHistogramExample() {
     #expect(weightedHistogram() == [2, 3, 2])

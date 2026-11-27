@@ -33,3 +33,19 @@ public func gather<let SourceRank: Int, let OutputRank: Int, Failure: Error, Ele
         return try source.produce(at: sourceIndex)
     }
 }
+
+/// Lazily reads `source` at the coordinates supplied by `indices`.
+///
+/// The result has the shape of `indices`, which may have a different rank
+/// from `source`. Each evaluation produces one coordinate before reading
+/// the source; either producer may throw the shared `Failure`. Coordinates
+/// must be within `source.shape` and may repeat. No bounds checks are added.
+@inlinable
+public func gather<let SourceRank: Int, let OutputRank: Int, Failure: Error, Element>(
+    _ source: Pull<SourceRank, Failure, Element>,
+    at indices: Pull<OutputRank, Failure, Index<SourceRank>>
+) -> Pull<OutputRank, Failure, Element> {
+    gather(source, shape: indices.shape) { index throws(Failure) in
+        try indices.produce(at: index)
+    }
+}

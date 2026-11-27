@@ -71,13 +71,22 @@ indexes to one destination and would need an explicit collision policy.
 to produce. ``scatter(into:shape:index:)`` maps each source coordinate to an
 optional sink coordinate.
 
+``gather(_:at:)`` and ``scatter(into:at:)`` take that map as a separate
+`Pull` of indices. Its shape gives the result domain of gather and the
+incoming domain of scatter; its elements are coordinates in the supplied
+source or sink. Holding the routes fixed, the transpose of gather is scatter
+into an additive sink on the original source shape. Repeated routes add
+their cotangents; an overwrite sink would lose contributions.
+
+@Snippet(path: "IndexRouting", slice: "gatherTranspose")
+
 ``scatter(into:shape:)`` instead consumes `(destinationIndex, payload)` pairs.
 The destination comes from each value rather than its source coordinate, so
 computed contributions do not need to reproduce their source to recover a
 route. Its `shape` is the contribution domain, not the destination shape.
 
-Only the index-directed overload can drop an element by returning `nil`.
-Both forms require valid destination coordinates and leave repeated-write
+Only the closure-based scatter can drop an element by returning `nil`.
+All scatter forms require valid destination coordinates and leave repeated-write
 behaviour to the destination and backend. Neither provides accumulation or
 atomicity. `Push.init(into:combining:)` supplies non-atomic updates through a
 ``MutableStorageView`` without changing routing. For example, a weighted
@@ -207,9 +216,11 @@ fan-out.
 ### Index Routing
 
 - ``gather(_:shape:index:)``
+- ``gather(_:at:)``
 - ``Pull/expand(along:offsets:to:)``
 - ``Pull/expand(along:offsets:into:using:with:)``
 - ``scatter(into:shape:index:)``
+- ``scatter(into:at:)``
 - ``scatter(into:shape:)``
 
 ## See Also

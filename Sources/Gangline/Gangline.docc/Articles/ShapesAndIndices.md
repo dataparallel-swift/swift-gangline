@@ -73,14 +73,14 @@ counts match.
 
 View combinators derive one index domain from another without materialising
 elements. Gather maps each output index back to a source index. Scatter maps
-each source index forward to an optional sink index.
+each incoming index forward to a sink index. With the `at:` overloads, the
+index source supplies the shared domain of those two views.
 
 ![Gather maps requested output indexes back to a source, while scatter routes source indexes forward to a sink.](gangline-index-routing.svg)
 
-Gather indexes must be in bounds. Non-`nil` scatter indexes must be in bounds
-and unique unless the destination explicitly supports concurrent repeated
-writes. These low-level operations add neither per-element bounds checks nor
-collision synchronisation.
+Gather and scatter indices must be in bounds. Repeated scatter writes must be
+supported by the destination and backend. These low-level operations add
+neither per-element bounds checks nor collision synchronisation.
 
 @Snippet(path: "IndexRouting", slice: "example")
 
@@ -93,7 +93,9 @@ collision synchronisation.
 ### Arbitrary Routing
 
 - ``gather(_:shape:index:)``
+- ``gather(_:at:)``
 - ``scatter(into:shape:index:)``
+- ``scatter(into:at:)``
 
 ## See Also
 

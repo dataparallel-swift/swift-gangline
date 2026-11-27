@@ -14,6 +14,7 @@
 
 import Gangline
 import GanglineSequential
+import Synchronization
 import Testing
 
 private enum IndexingFailure: Error, Equatable, Sendable {
@@ -58,6 +59,40 @@ struct IndexingFailureTests {
         #expect(throws: IndexingFailure.rejected(1)) {
             let _: [Int] = try Array(gathered, using: .sequential())
         }
+    }
+
+    @Test(arguments: [false, true])
+    func indexedRoutesAreLazyAndPreserveFailureOrder(routeFails: Bool) {
+        let events = Mutex<[Int]>([])
+        let routes = Pull<1, IndexingFailure, Index<2>>(shape: Shape(3)) { index throws(IndexingFailure) in
+            events.withLock { $0.append(index[0]) }
+            if routeFails {
+                throw .rejected(1)
+            }
+            return Index(0, 0)
+        }
+        let source = Pull<2, IndexingFailure, Int>(shape: Shape(1, 1)) { _ throws(IndexingFailure) in
+            events.withLock { $0.append(2) }
+            throw .rejected(2)
+        }
+        let destination = Push<2, IndexingFailure, Int>(shape: Shape(1, 1)) { _, _ throws(IndexingFailure) in
+            events.withLock { $0.append(3) }
+            throw .rejected(3)
+        }
+        let gathered = gather(source, at: routes)
+        let scattered = scatter(into: destination, at: routes)
+
+        #expect(gathered.shape == routes.shape)
+        #expect(scattered.shape == routes.shape)
+        #expect(events.withLock { $0.isEmpty })
+
+        #expect(throws: IndexingFailure.rejected(routeFails ? 1 : 2)) {
+            try gathered.produce(at: Index(0))
+        }
+        #expect(throws: IndexingFailure.rejected(routeFails ? 1 : 3)) {
+            try scattered.consume(4, at: Index(0))
+        }
+        #expect(events.withLock { $0 } == (routeFails ? [0, 0] : [0, 2, 0, 3]))
     }
 
     @Test func slicePreservesSourceFailure() {

@@ -256,6 +256,25 @@ public func visibleSynchronousValueScatter(
         .drain(from: contributions, using: .sequential())
 }
 
+public func visibleSynchronousIndexedGather(
+    _ input: UnsafeBufferPointer<Double>,
+    _ routes: UnsafeBufferPointer<Index<1>>,
+    _ output: UnsafeMutableBufferPointer<Double>
+) {
+    gather(Pull(from: input), at: Pull(from: routes))
+        .map { $0 * 2 }
+        .drain(into: output, using: .sequential())
+}
+
+public func visibleSynchronousIndexedScatter(
+    _ input: UnsafeBufferPointer<Double>,
+    _ routes: UnsafeBufferPointer<Index<1>>,
+    _ output: UnsafeMutableBufferPointer<Double>
+) {
+    scatter(into: Push(into: output), at: Pull(from: routes))
+        .drain(from: Pull(from: input).map { $0 * 2 }, using: .sequential())
+}
+
 public func visibleSynchronousBroadcast(
     _ row: UnsafeBufferPointer<Double>,
     _ output: UnsafeMutableBufferPointer<Double>,

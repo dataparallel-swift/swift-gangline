@@ -37,6 +37,25 @@ public func scatter<let SourceRank: Int, let DestinationRank: Int, Failure: Erro
     }
 }
 
+/// Lazily routes incoming elements to the coordinates supplied by `indices`.
+///
+/// The returned sink has the shape of `indices`, which may have a different
+/// rank from `destination`. Each consumption produces one coordinate before
+/// calling the destination. Both share the same `Failure` type.
+///
+/// Coordinates must be within `destination.shape`. As with
+/// ``scatter(into:shape:index:)``, the destination and backend must support
+/// any repeated writes. Routing adds no bounds checks or synchronisation.
+@inlinable
+public func scatter<let SourceRank: Int, let DestinationRank: Int, Failure: Error, Element>(
+    into destination: Push<DestinationRank, Failure, Element>,
+    at indices: Pull<SourceRank, Failure, Index<DestinationRank>>
+) -> Push<SourceRank, Failure, Element> {
+    scatter(into: destination, shape: indices.shape) { index throws(Failure) in
+        try indices.produce(at: index)
+    }
+}
+
 /// Lazily routes incoming destination-index and payload pairs into `destination`.
 ///
 /// `shape` describes the contribution domain, which may have a different rank

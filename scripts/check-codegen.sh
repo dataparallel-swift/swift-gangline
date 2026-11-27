@@ -139,6 +139,8 @@ SEGMENT_OFFSETS_IR="$(extract_mangled_function visibleSegmentOffsetsReduction)"
 SEGMENT_RANGES_IR="$(extract_mangled_function visibleSegmentRangesReduction)"
 ROUTING_IR="$(extract_mangled_function visibleSynchronousRouting)"
 VALUE_SCATTER_IR="$(extract_mangled_function visibleSynchronousValueScatter)"
+INDEXED_GATHER_IR="$(extract_mangled_function visibleSynchronousIndexedGather)"
+INDEXED_SCATTER_IR="$(extract_mangled_function visibleSynchronousIndexedScatter)"
 BROADCAST_IR="$(extract_mangled_function visibleSynchronousBroadcast)"
 
 [[ -n "${VISIBLE_INDEX_IR}" ]] || fail "visible Index probe marker is missing"
@@ -331,7 +333,7 @@ for reduction in "${AXIS_MATRIX_IR}" "${AXIS_VOLUME_IR}" "${SEGMENT_OFFSETS_IR}"
   grep -Eq 'store (double|<[0-9]+ x double>)' <<<"${reduction}" || fail "axis reduction did not expose its final mapped write"
 done
 
-for routed in "${ROUTING_IR}" "${VALUE_SCATTER_IR}" "${BROADCAST_IR}"; do
+for routed in "${ROUTING_IR}" "${VALUE_SCATTER_IR}" "${INDEXED_GATHER_IR}" "${INDEXED_SCATTER_IR}" "${BROADCAST_IR}"; do
   [[ -n "${routed}" ]] || fail "index-routing probe marker is missing"
   if grep -Eq 'call [^@]* %[[:alnum:]_.]+\(|swift_allocObject|swift_slowAlloc|swift_retain|swift_release' <<<"${routed}"; then
     fail "index-routing pipeline retained indirect calls, closure allocation or ownership overhead"
@@ -354,7 +356,7 @@ printf '  synchronous Array: %s\n' "${ARRAY_NOTE}"
 printf '  synchronous reductions: %s\n' "${REDUCTION_NOTE}"
 printf '  lazy axis reductions: visible rank-two/three folds and mapped writes, no closure overhead\n'
 printf '  lazy segmented reductions: offset/range adapters fused into ordered folds, no closure overhead\n'
-printf '  index routing: slice/split/concat/shifted/broadcast/value-scatter drains, no closure overhead\n'
+printf '  index routing: slice/split/concat/shifted/broadcast, value scatter and indexed gather/scatter, no closure overhead\n'
 printf '  opaque pointwise pipeline: %s indirect call(s), reported only\n' "${OPAQUE_INDIRECT_CALLS}"
 printf '  optimised IR: %s\n' "${IR_PATH}"
 printf '  Index/Shape constructors: inferred ranks and eight expected compile-time rejections\n'

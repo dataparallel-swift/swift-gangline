@@ -293,6 +293,15 @@ through all three writes.
 
 @Snippet(path: "ReductionFusion", slice: "example")
 
+> Important: On affected Swift toolchains, an optimised synchronous
+> `reduceAll` can leave a local Array's result slot unchanged when the sink
+> writes through `Array.withUnsafeMutableBufferPointer`. This is a
+> [Swift optimiser bug](https://github.com/swiftlang/swift/pull/92631),
+> reproduced with Swift 6.3.3 on Linux. Use a toolchain containing the fix
+> (verified with Swift 6.4.3 on Linux), or give the sink separately allocated,
+> initialised result storage as in this example. The workaround does not
+> require changing how you allocate scratch.
+
 For an empty input, an average needs an explicit policy; division by the element
 count is not generally a suitable empty-input result. These terminal algorithms
 reduce the entire source to one scalar; use the lazy axis fold above to retain

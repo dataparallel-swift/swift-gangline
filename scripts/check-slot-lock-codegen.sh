@@ -18,6 +18,7 @@ swiftc -swift-version 6 -warnings-as-errors -O -parse-as-library \
   -emit-ir "${ROOT_DIR}/Benchmarks/SlotLocks/Codegen.swift" -o "${IR_PATH}"
 swiftc -swift-version 6 -warnings-as-errors -O -parse-as-library \
   -module-cache-path "${SCRATCH_PATH}/module-cache" \
+  "${ROOT_DIR}/Benchmarks/Codegen/LLVMIR.swift" \
   "${ROOT_DIR}/Benchmarks/Codegen/SlotLockIRCheck.swift" -o "${SCRATCH_PATH}/check-slot-lock-ir"
 "${SCRATCH_PATH}/check-slot-lock-ir" --self-test
 exec "${SCRATCH_PATH}/check-slot-lock-ir" "${IR_PATH}"

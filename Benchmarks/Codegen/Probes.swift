@@ -275,6 +275,42 @@ public func visibleSynchronousIndexedScatter(
         .drain(from: Pull(from: input).map { $0 * 2 }, using: .sequential())
 }
 
+public func visibleBorrowedRouteGather(
+    _ input: UnsafeBufferPointer<Double>, _ routes: UnsafeBufferPointer<Int>,
+    _ output: UnsafeMutableBufferPointer<Double>
+) {
+    gather(Pull(from: input), at: Pull(from: routes).map { Index($0) })
+        .map { $0 * 2 }
+        .drain(into: output, using: .sequential())
+}
+
+public func visibleArrayRouteGather(
+    _ input: UnsafeBufferPointer<Double>, _ routes: [Int],
+    _ output: UnsafeMutableBufferPointer<Double>
+) {
+    gather(Pull(from: input), at: Pull(from: routes).map { Index($0) })
+        .map { $0 * 2 }
+        .drain(into: output, using: .sequential())
+}
+
+public func visibleBorrowedRouteScatterAdd(
+    _ input: UnsafeBufferPointer<Double>, _ routes: UnsafeBufferPointer<Int>,
+    _ output: UnsafeMutableBufferPointer<Double>
+) {
+    let storage = MutableStorageView(source: Pull(from: UnsafeBufferPointer(output)), sink: Push(into: output))
+    scatter(into: Push(into: storage, combining: +), at: Pull(from: routes).map { Index($0) })
+        .drain(from: Pull(from: input), using: .sequential())
+}
+
+public func visibleArrayRouteScatterAdd(
+    _ input: UnsafeBufferPointer<Double>, _ routes: [Int],
+    _ output: UnsafeMutableBufferPointer<Double>
+) {
+    let storage = MutableStorageView(source: Pull(from: UnsafeBufferPointer(output)), sink: Push(into: output))
+    scatter(into: Push(into: storage, combining: +), at: Pull(from: routes).map { Index($0) })
+        .drain(from: Pull(from: input), using: .sequential())
+}
+
 public func visibleSynchronousBroadcast(
     _ row: UnsafeBufferPointer<Double>,
     _ output: UnsafeMutableBufferPointer<Double>,

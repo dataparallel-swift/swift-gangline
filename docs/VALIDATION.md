@@ -234,6 +234,10 @@ adapters, covering both the default last axis and an explicit outer axis.
 Synchronous routing probes require slice/split/concat/shifted, value-directed
 scatter and broadcast pipelines to expose their output writes without indirect
 calls, closure allocation or ownership overhead.
+Matched sequential gather and scatter-add probes use Array-owning and borrowed
+`Int` routes. Both must expose the indexed load and output write in the loop
+without closure calls or allocation. The Array versions may retain and release
+their storage outside the loop.
 The whole-module check builds the benchmark target and inspects its
 synchronous workload IR without collecting timings. Temporary whole-module
 captures are removed after success and retained with a diagnostic path on failure

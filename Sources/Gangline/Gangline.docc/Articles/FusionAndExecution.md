@@ -37,9 +37,15 @@ concrete composition to the optimiser.
 
 Capturing a storage owner, including `self`, does not inherently prevent
 fusion. Keep that ownership when it is needed for buffer lifetime; inspect
-constructor and getter visibility before removing captures. These conditions
-do not guarantee fusion across asynchronous task boundaries, which have
-additional compiler and backend constraints.
+constructor and getter visibility before removing captures. For example,
+the code generation checks cover visible sequential gather and scatter-add
+with `Pull(from: routes).map { Index($0) }` over an existing `[Int]`. Like
+the borrowed-buffer versions, these loops have no per-element reference
+counting or closure calls. The compiler can still retain the array around
+the drain. There is no need to copy routes into raw storage solely to avoid
+the Array capture in this case. This does not guarantee fusion across
+asynchronous task boundaries, which have additional compiler and backend
+constraints.
 
 Using `@inlinable` exposes a function body as part of a module's public binary
 interface. Apply it deliberately: declarations referenced by that body must

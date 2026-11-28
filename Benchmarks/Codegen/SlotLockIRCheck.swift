@@ -14,23 +14,8 @@
 
 import Foundation
 
-private struct Diagnostic: Error, CustomStringConvertible { let description: String }
-
-private func matches(_ pattern: String, _ text: String) throws -> [[String]] {
-    let regex = try NSRegularExpression(pattern: pattern, options: [.anchorsMatchLines, .dotMatchesLineSeparators])
-    let source = text as NSString
-    return regex.matches(in: text, range: NSRange(location: 0, length: source.length)).map { match in
-        (0 ..< match.numberOfRanges).map {
-            let range = match.range(at: $0)
-            return range.location == NSNotFound ? "" : source.substring(with: range)
-        }
-    }
-}
-
 private func checkIR(_ ir: String, quiet: Bool = false) throws {
-    let symbol = #"("[^"\n]+"|[^\s(]+)"#
-    let definitions = try matches(#"^define [^\n]*@"# + symbol + #"\([^\n]*\)[^\n]*\{\n(.*?)^\}"#, ir)
-    let functions = Dictionary(uniqueKeysWithValues: definitions.map { ($0[1], $0[2]) })
+    let functions = try functionBodies(in: ir)
     let arcPattern = #"@swift_(?:retain|release)(?:_n)?\("#
     for marker in ["rawCodegenUpdate", "scopedCodegenUpdate", "pushCodegenUpdate",
                    "rawBitmapCodegenUpdate", "scopedBitmapCodegenUpdate", "pushBitmapCodegenUpdate"]
@@ -47,7 +32,7 @@ private func checkIR(_ ir: String, quiet: Bool = false) throws {
             guard try matches(#"alloca|swift_allocObject|swift_slowAlloc|llvm\.mem(?:cpy|move)|call [^@\n]* %[\w.]+\("#, body).isEmpty else {
                 throw Diagnostic(description: "\(marker) retained allocation, aggregate storage or indirect dispatch")
             }
-            for call in try matches(#"\b(?:call|invoke)\b[^\n]*?@"# + symbol + #"\("#, body) {
+            for call in try matches(#"\b(?:call|invoke)\b[^\n]*?@"# + irSymbol + #"\("#, body) {
                 let callee = call[1]
                 if callee.contains("CodegenUpdate"), functions[callee] != nil {
                     pending.append(callee)
@@ -58,38 +43,12 @@ private func checkIR(_ ir: String, quiet: Bool = false) throws {
 
             // Inspect CFG cycles rather than rejecting the legitimate provider
             // retain/release surrounding the complete Push drain.
-            var blocks = ["entry": ""]
-            var current = "entry"
-            for line in body.components(separatedBy: "\n") {
-                if let label = try matches(#"^("[^"]+"|[-\w.$]+):"#, line).first {
-                    current = label[1].trimmingCharacters(in: CharacterSet(charactersIn: "\""))
-                    blocks[current, default: ""] += ""
-                } else {
-                    blocks[current, default: ""] += line + "\n"
+            for (label, text) in try loopBlocks(in: body) {
+                guard try matches(arcPattern, text).isEmpty else {
+                    throw Diagnostic(description: "\(marker) retained ARC in loop \(label)")
                 }
             }
-            var edges: [String: [String]] = [:]
-            for (label, text) in blocks {
-                edges[label] = try matches(#"label %("[^"]+"|[-\w.$]+)"#, text).map {
-                    $0[1].trimmingCharacters(in: CharacterSet(charactersIn: "\""))
-                }
-            }
-            for successors in edges.values where successors.contains(where: { blocks[$0] == nil }) {
-                throw Diagnostic(description: "\(marker) has an unrecognised CFG label: \(successors)")
-            }
-            for (label, text) in blocks {
-                let count = try matches(arcPattern, text).count
-                guard count > 0 else { continue }
-                var todo = edges[label] ?? []
-                var seen = Set<String>()
-                while let node = todo.popLast() {
-                    guard node != label else { throw Diagnostic(description: "\(marker) retained ARC in loop \(label)") }
-                    if seen.insert(node).inserted {
-                        todo += edges[node] ?? []
-                    }
-                }
-                setupARC += count
-            }
+            setupARC += try matches(arcPattern, body).count
         }
         let combined = bodies.joined(separator: "\n")
         let locking = marker.contains("Bitmap")

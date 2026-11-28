@@ -341,6 +341,13 @@ for routed in "${ROUTING_IR}" "${VALUE_SCATTER_IR}" "${INDEXED_GATHER_IR}" "${IN
   grep -Eq 'store (double|<[0-9]+ x double>)' <<<"${routed}" || fail "index-routing pipeline did not expose its output write"
 done
 
+swiftc -swift-version 6 -warnings-as-errors -O -parse-as-library \
+  -module-cache-path "${MODULE_CACHE_PATH}" \
+  "${ROOT_DIR}/Benchmarks/Codegen/LLVMIR.swift" \
+  "${ROOT_DIR}/Benchmarks/Codegen/RouteIRCheck.swift" \
+  -o "${SCRATCH_PATH}/check-route-ir"
+"${SCRATCH_PATH}/check-route-ir" "${IR_PATH}" || fail "Array/borrowed route comparison failed"
+
 SWIFT_SCRATCH_PATH="${SCRATCH_PATH}/index-workloads" bash "${ROOT_DIR}/scripts/check-index-codegen.sh"
 bash "${ROOT_DIR}/scripts/check-slot-lock-codegen.sh" "${BIN_PATH}" "${SCRATCH_PATH}/slot-locks"
 printf 'codegen checks passed\n'
@@ -357,6 +364,7 @@ printf '  synchronous reductions: %s\n' "${REDUCTION_NOTE}"
 printf '  lazy axis reductions: visible rank-two/three folds and mapped writes, no closure overhead\n'
 printf '  lazy segmented reductions: offset/range adapters fused into ordered folds, no closure overhead\n'
 printf '  index routing: slice/split/concat/shifted/broadcast, value scatter and indexed gather/scatter, no closure overhead\n'
+printf '  Array/borrowed Int routes: sequential gather and scatter-add, no loop ARC or closure calls\n'
 printf '  opaque pointwise pipeline: %s indirect call(s), reported only\n' "${OPAQUE_INDIRECT_CALLS}"
 printf '  optimised IR: %s\n' "${IR_PATH}"
 printf '  Index/Shape constructors: inferred ranks and eight expected compile-time rejections\n'

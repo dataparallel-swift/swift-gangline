@@ -31,10 +31,7 @@ func reductionFusion() -> [Double] {
         result.deinitialize()
         result.deallocate()
     }
-    let scratch = MutableStorageView(
-        source: Pull(from: UnsafeBufferPointer(workspace)),
-        sink: Push(into: workspace)
-    )
+    let scratch = MutableStorageView(workspace)
     let destination = Push(into: result)
 
     let firstSlot = scatter(into: destination, shape: Shape()) { _ in Index(0) }

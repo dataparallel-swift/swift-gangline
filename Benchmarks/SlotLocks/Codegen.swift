@@ -36,7 +36,7 @@ func scopedCodegenUpdate(_ locks: borrowing AtomicLockTable, _ values: UnsafeMut
 @inline(never)
 func pushCodegenUpdate(_ locks: borrowing AtomicLockTable, _ values: UnsafeMutablePointer<Double>, _ count: Int) {
     let buffer = UnsafeMutableBufferPointer(start: values, count: count)
-    let view = MutableStorageView(source: Pull(from: UnsafeBufferPointer(buffer)), sink: Push(into: buffer))
+    let view = MutableStorageView(buffer)
     let updating = Push(into: view, combining: +).synchronized(using: locks)
     updating.drain(from: fill(shape: Shape(count), repeating: 1), using: .sequential())
 }
@@ -75,7 +75,7 @@ func scopedBitmapCodegenUpdate(_ locks: borrowing BitmapLockTable, _ values: Uns
 @inline(never)
 func pushBitmapCodegenUpdate(_ locks: borrowing BitmapLockTable, _ values: UnsafeMutablePointer<Double>, _ count: Int) {
     let buffer = UnsafeMutableBufferPointer(start: values, count: count)
-    let view = MutableStorageView(source: Pull(from: UnsafeBufferPointer(buffer)), sink: Push(into: buffer))
+    let view = MutableStorageView(buffer)
     let updating = Push(into: view, combining: +).synchronized(using: locks)
     updating.drain(from: fill(shape: Shape(count), repeating: 1), using: .sequential())
 }

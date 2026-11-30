@@ -50,10 +50,7 @@ func weightedHistogram() -> [Double] {
         .map { bin, weight in (Index(bin), weight) }
     var bins = [Double](repeating: 0, count: 3)
     bins.withUnsafeMutableBufferPointer { buffer in
-        let storage = MutableStorageView(
-            source: Pull(from: UnsafeBufferPointer(buffer)),
-            sink: Push(into: buffer)
-        )
+        let storage = MutableStorageView(buffer)
         let accumulating = Push(into: storage, combining: +)
         let routed = scatter(into: accumulating, shape: contributions.shape)
         routed.drain(from: contributions, using: .sequential())
@@ -73,10 +70,7 @@ func gatherAndTranspose() -> (gathered: [Int], cotangent: [Int]) {
     let incoming = Pull(from: [1, 2, 4])
     var cotangent = [Int](repeating: 0, count: source.shape.size)
     cotangent.withUnsafeMutableBufferPointer { buffer in
-        let storage = MutableStorageView(
-            source: Pull(shape: source.shape, from: UnsafeBufferPointer(buffer)),
-            sink: Push(shape: source.shape, into: buffer)
-        )
+        let storage = MutableStorageView(shape: source.shape, buffer: buffer)
         let accumulating = Push(into: storage, combining: +)
         scatter(into: accumulating, at: routes).drain(from: incoming, using: .sequential())
     }

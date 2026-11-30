@@ -18,6 +18,31 @@ import Testing
 
 @Suite("Mutable storage views")
 struct MutableStorageViewTests {
+    @Test func bufferViewsShareLiveStorageInRowMajorOrder() {
+        var values = [0, 1, 2, 3, 4, 5]
+        values.withUnsafeMutableBufferPointer { buffer in
+            let vector = MutableStorageView(buffer)
+            let matrix = MutableStorageView(shape: Shape(2, 3), buffer: buffer)
+
+            #expect(vector.shape == Shape(6))
+            #expect(matrix.shape == Shape(2, 3))
+            matrix.sink.consume(42, at: Index(1, 0))
+            #expect(vector.source.produce(at: Index(3)) == 42)
+            vector.sink.consume(17, at: Index(4))
+            #expect(matrix.source.produce(at: Index(1, 1)) == 17)
+        }
+        #expect(values == [0, 1, 2, 42, 17, 5])
+    }
+
+    @Test func rejectsBufferCountMismatch() async {
+        await #expect(processExitsWith: .failure) {
+            var values = [0]
+            values.withUnsafeMutableBufferPointer { buffer in
+                _ = MutableStorageView(shape: Shape(2, 3), buffer: buffer)
+            }
+        }
+    }
+
     @Test func copiesShareLiveStorage() {
         let storage = TestStorage(repeating: 0, count: 6)
         let view = storage.view(shape: Shape(2, 3))

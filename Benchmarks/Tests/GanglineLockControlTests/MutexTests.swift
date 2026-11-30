@@ -41,7 +41,7 @@ struct StandardMutexSubstitutionTests {
             values.deinitialize()
             values.deallocate()
         }
-        let view = MutableStorageView(source: Pull(from: UnsafeBufferPointer(values)), sink: Push(into: values))
+        let view = MutableStorageView(values)
         let updating = Push(into: view, combining: +).synchronized(using: MutexTable())
         let contributions = fill(shape: Shape(4096), repeating: (Index(0), 1))
         await scatter(into: updating, shape: contributions.shape).drain(from: contributions, using: .parallel())

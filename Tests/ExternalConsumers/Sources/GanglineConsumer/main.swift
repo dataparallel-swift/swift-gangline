@@ -28,10 +28,7 @@ defer {
     storage.deallocate()
 }
 
-let view = MutableStorageView(
-    source: Pull(shape: shape, from: UnsafeBufferPointer(storage)),
-    sink: Push(shape: shape, into: storage)
-)
+let view = MutableStorageView(shape: shape, buffer: storage)
 view.sink.consume(99, at: Index([1, 2]))
 precondition(view.shape == shape)
 precondition(view.source.produce(at: Index([1, 2])) == 99)
@@ -44,10 +41,7 @@ defer {
     workspace.deallocate()
 }
 
-let scratch = MutableStorageView(
-    source: Pull(from: UnsafeBufferPointer(workspace)),
-    sink: Push(into: workspace)
-)
+let scratch = MutableStorageView(workspace)
 /// Route the scalar commit into existing storage without aliasing the source.
 let output = scatter(into: view.sink, shape: Shape()) { _ in Index(0, 0) }
 source.reduceAll(0, +, into: output, scratch: scratch, strategy: .tree, using: .sequential())

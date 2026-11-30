@@ -25,7 +25,7 @@ func synchronizedHistogram() async -> [Int] {
         bins.deinitialize()
         bins.deallocate()
     }
-    let view = MutableStorageView(source: Pull(from: UnsafeBufferPointer(bins)), sink: Push(into: bins))
+    let view = MutableStorageView(bins)
     let locks = AtomicLockTable(count: 4)
     let updating = Push(into: view, combining: +).synchronized(using: locks)
     let contributions = indices(shape: Shape(9)).map { (Index($0[0] % 4), 1) }

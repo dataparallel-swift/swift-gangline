@@ -49,10 +49,36 @@ public struct MutableStorageView<let Rank: Int, Element>: Sendable {
         self.sink = sink
     }
 
+    /// Views an initialised mutable buffer with the given shape.
+    ///
+    /// The buffer count must equal `shape.size`. Both endpoints use the same
+    /// row-major mapping. The view borrows storage without extending its
+    /// lifetime or providing exclusive access; see <doc:TerminalStorage>.
+    @inlinable
+    @inline(__always) // Keep both endpoint closures visible to the draining caller.
+    public init(shape: Shape<Rank>, buffer: UnsafeMutableBufferPointer<Element>) {
+        self.init(
+            source: Pull(shape: shape, from: UnsafeBufferPointer(buffer)),
+            sink: Push(shape: shape, into: buffer)
+        )
+    }
+
     /// The common index domain of both endpoints.
     @inlinable
     public var shape: Shape<Rank> {
         source.shape
+    }
+}
+
+public extension MutableStorageView where Rank == 1 {
+    /// Views an initialised mutable buffer as a vector of `buffer.count` elements.
+    ///
+    /// The view shares the buffer without extending its lifetime or providing
+    /// exclusive access; see <doc:TerminalStorage>.
+    @inlinable
+    @inline(__always) // Keep both endpoint closures visible to the draining caller.
+    init(_ buffer: UnsafeMutableBufferPointer<Element>) {
+        self.init(source: Pull(from: UnsafeBufferPointer(buffer)), sink: Push(into: buffer))
     }
 }
 

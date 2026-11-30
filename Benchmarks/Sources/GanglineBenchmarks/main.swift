@@ -372,11 +372,7 @@ private func runTreeReduction<B: Backend>(
     let source = Pull(shape: Shape(count)) { index in
         Double(index[0] + 1)
     }
-    let scratchShape = Shape(scratch.count)
-    let scratchView = MutableStorageView(
-        source: Pull(shape: scratchShape, from: UnsafeBufferPointer(scratch)),
-        sink: Push(shape: scratchShape, into: scratch)
-    )
+    let scratchView = MutableStorageView(scratch)
     let outputSink = Push<0, Never, Double>(shape: Shape(), into: output)
 
     await source.reduceAll(
@@ -394,9 +390,7 @@ private func runSerialChunkReduction(
     _ input: Buffer<Double>, partials: Buffer<Double>, output: Buffer<Double>, chunks: Int
 ) -> Double {
     let source = Pull(from: UnsafeBufferPointer(input.value))
-    let scratch = MutableStorageView(
-        source: Pull(from: UnsafeBufferPointer(partials.value)), sink: Push(into: partials.value)
-    )
+    let scratch = MutableStorageView(partials.value)
     source.reduceAll(
         0, +,
         into: Push<0, Never, Double>(shape: Shape(), into: output.value),
@@ -430,9 +424,7 @@ private func runSerialChunkControl(_ input: Buffer<Double>, partials: Buffer<Dou
 private func runSerialTreeReduction(
     _ input: Buffer<Double>, scratch: Buffer<Double>, output: Buffer<Double>
 ) -> Double {
-    let storage = MutableStorageView(
-        source: Pull(from: UnsafeBufferPointer(scratch.value)), sink: Push(into: scratch.value)
-    )
+    let storage = MutableStorageView(scratch.value)
     Pull(from: UnsafeBufferPointer(input.value)).reduceAll(
         0, +,
         into: Push<0, Never, Double>(shape: Shape(), into: output.value),
@@ -477,9 +469,7 @@ private func runSerialShapedReduction<let Rank: Int>(
     output: Buffer<Double>,
     strategy: ReduceAllStrategy
 ) -> Double {
-    let storage = MutableStorageView(
-        source: Pull(from: UnsafeBufferPointer(scratch.value)), sink: Push(into: scratch.value)
-    )
+    let storage = MutableStorageView(scratch.value)
     Pull(shape: shape, from: UnsafeBufferPointer(input.value)).reduceAll(
         0, +,
         into: Push(shape: Shape(), into: output.value),
@@ -527,11 +517,7 @@ private func runTreeReduction<B: SynchronousBackend>(
     let source = Pull(shape: Shape(count)) { index in
         Double(index[0] + 1)
     }
-    let scratchShape = Shape(scratch.count)
-    let scratchView = MutableStorageView(
-        source: Pull(shape: scratchShape, from: UnsafeBufferPointer(scratch)),
-        sink: Push(shape: scratchShape, into: scratch)
-    )
+    let scratchView = MutableStorageView(scratch)
     let outputSink = Push<0, Never, Double>(shape: Shape(), into: output)
 
     source.reduceAll(
@@ -572,11 +558,7 @@ private func runChunkReduction<B: Backend>(
     with context: B.Context
 ) async -> Double where B.BodyFailure == Never, B.Failure == Never {
     let source = Pull(shape: Shape(input.value.count), from: UnsafeBufferPointer(input.value))
-    let shape = Shape(partials.value.count)
-    let scratch = MutableStorageView(
-        source: Pull(shape: shape, from: UnsafeBufferPointer(partials.value)),
-        sink: Push(shape: shape, into: partials.value)
-    )
+    let scratch = MutableStorageView(partials.value)
     await source.reduceAll(
         0, +,
         into: Push<0, Never, Double>(shape: Shape(), into: output.value),

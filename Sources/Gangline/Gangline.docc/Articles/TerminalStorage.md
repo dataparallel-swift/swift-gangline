@@ -102,12 +102,17 @@ the allocation does not resolve aliases to its elements or referenced objects.
 ### Paired Mutable Storage
 
 ``MutableStorageView`` pairs a nonthrowing source and sink over the same
-initialised logical storage. Their shapes and index mappings must match: a
-completed write through `sink` must be visible to a subsequent read through
-`source` at that index. The initialiser checks equal shapes, but cannot verify
-storage identity or mappings. A snapshot source does not satisfy this contract.
+initialised logical storage. Use `MutableStorageView(buffer)` for a rank-one
+view of an initialised mutable buffer, or `MutableStorageView(shape:buffer:)`
+for an explicit shape whose element count equals the buffer count. The two
+endpoints use the same row-major mapping.
 
 @Snippet(path: "MutableStorage", slice: "example")
+
+Use `init(source:sink:)` for custom endpoints. It checks equal shapes, but
+the caller must ensure that a completed write through `sink` is visible to a
+subsequent read through `source` at that index. A snapshot source does not
+satisfy this contract.
 
 The view is a copyable handle, not an owning collection with value semantics.
 Copies share the endpoints and their backing storage; no copy-on-write or
@@ -119,6 +124,8 @@ owner independently in each endpoint, so an extracted source or sink remains
 valid after the view is discarded. Raw-buffer endpoints capture only pointers:
 wrapping them in a view does not extend the allocation's lifetime. Keep borrowed
 storage initialised and valid for every operation that may use either endpoint.
+If the pointer comes from `withUnsafeMutableBufferPointer`, finish using both
+endpoints within that closure.
 
 `Sendable` allows the endpoints to cross concurrency boundaries; it does not
 make shared mutable storage generally thread-safe. Concurrent reads are

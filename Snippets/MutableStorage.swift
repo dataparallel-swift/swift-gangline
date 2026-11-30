@@ -27,10 +27,7 @@ func mutableStorage() -> [Int] {
         buffer.deallocate()
     }
 
-    let view = MutableStorageView(
-        source: Pull(shape: shape, from: UnsafeBufferPointer(buffer)),
-        sink: Push(shape: shape, into: buffer)
-    )
+    let view = MutableStorageView(shape: shape, buffer: buffer)
     let values = indices(shape: shape).map { shape.linearize($0) + 1 }
     view.sink.drain(from: values, using: .sequential())
     return Array(view.source, using: .sequential())

@@ -85,7 +85,7 @@ public func visibleCombiningUpdate(
     _ input: UnsafeBufferPointer<Double>,
     _ output: UnsafeMutableBufferPointer<Double>
 ) {
-    let storage = MutableStorageView(source: Pull(from: UnsafeBufferPointer(output)), sink: Push(into: output))
+    let storage = MutableStorageView(output)
     let updating = Push(into: storage, combining: +)
     updating.drain(from: Pull(from: input), using: .sequential())
 }
@@ -104,7 +104,7 @@ public func visibleCombiningScatter(
     _ bins: UnsafeBufferPointer<Int>, _ input: UnsafeBufferPointer<Double>,
     _ output: UnsafeMutableBufferPointer<Double>
 ) {
-    let storage = MutableStorageView(source: Pull(from: UnsafeBufferPointer(output)), sink: Push(into: output))
+    let storage = MutableStorageView(output)
     let updating = Push(into: storage, combining: +)
     let contributions = zip(Pull(from: bins), Pull(from: input)).map { bin, value in (Index(bin), value) }
     scatter(into: updating, shape: contributions.shape)
@@ -113,7 +113,7 @@ public func visibleCombiningScatter(
 
 public func visibleCombiningReplacement(_ output: UnsafeMutablePointer<Double>, _ incoming: Double) {
     let buffer = UnsafeMutableBufferPointer(start: output, count: 1)
-    let storage = MutableStorageView(source: Pull(from: UnsafeBufferPointer(buffer)), sink: Push(into: buffer))
+    let storage = MutableStorageView(buffer)
     let replacing = Push(into: storage, combining: { (_: Double, incoming: Double) in incoming })
     replacing.consume(incoming, at: Index(0))
 }
@@ -121,7 +121,7 @@ public func visibleCombiningReplacement(_ output: UnsafeMutablePointer<Double>, 
 public func visibleCombiningReferenceReplacement(
     _ output: UnsafeMutableBufferPointer<AnyObject>, _ index: Int, _ incoming: AnyObject
 ) {
-    let storage = MutableStorageView(source: Pull(from: UnsafeBufferPointer(output)), sink: Push(into: output))
+    let storage = MutableStorageView(output)
     let replacing = Push(into: storage, combining: { (_: AnyObject, incoming: AnyObject) in incoming })
     replacing.consume(incoming, at: Index(index))
 }
@@ -297,7 +297,7 @@ public func visibleBorrowedRouteScatterAdd(
     _ input: UnsafeBufferPointer<Double>, _ routes: UnsafeBufferPointer<Int>,
     _ output: UnsafeMutableBufferPointer<Double>
 ) {
-    let storage = MutableStorageView(source: Pull(from: UnsafeBufferPointer(output)), sink: Push(into: output))
+    let storage = MutableStorageView(output)
     scatter(into: Push(into: storage, combining: +), at: Pull(from: routes).map { Index($0) })
         .drain(from: Pull(from: input), using: .sequential())
 }
@@ -306,7 +306,7 @@ public func visibleArrayRouteScatterAdd(
     _ input: UnsafeBufferPointer<Double>, _ routes: [Int],
     _ output: UnsafeMutableBufferPointer<Double>
 ) {
-    let storage = MutableStorageView(source: Pull(from: UnsafeBufferPointer(output)), sink: Push(into: output))
+    let storage = MutableStorageView(output)
     scatter(into: Push(into: storage, combining: +), at: Pull(from: routes).map { Index($0) })
         .drain(from: Pull(from: input), using: .sequential())
 }
@@ -340,7 +340,7 @@ public func visibleSynchronousChunkReduction(
     _ output: UnsafeMutableBufferPointer<Double>,
     chunks: Int
 ) {
-    let storage = MutableStorageView(source: Pull(from: UnsafeBufferPointer(workspace)), sink: Push(into: workspace))
+    let storage = MutableStorageView(workspace)
     Pull(from: input).reduceAll(
         0, { $0 + $1 }, into: Push<0, Never, Double>(shape: Shape(), into: output),
         scratch: storage, strategy: .chunked(chunkCount: chunks), using: .sequential()
@@ -352,7 +352,7 @@ public func visibleSynchronousTreeReduction(
     _ workspace: UnsafeMutableBufferPointer<Double>,
     _ output: UnsafeMutableBufferPointer<Double>
 ) {
-    let storage = MutableStorageView(source: Pull(from: UnsafeBufferPointer(workspace)), sink: Push(into: workspace))
+    let storage = MutableStorageView(workspace)
     Pull(from: input).reduceAll(
         0, { $0 + $1 }, into: Push<0, Never, Double>(shape: Shape(), into: output),
         scratch: storage, strategy: .tree, using: .sequential()

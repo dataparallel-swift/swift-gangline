@@ -47,6 +47,17 @@ the Array capture in this case. This does not guarantee fusion across
 asynchronous task boundaries, which have additional compiler and backend
 constraints.
 
+Fusion does not guarantee bounds-check elimination. For a route that reads
+the first `count` entries of an array, use
+`Pull(shape: Shape(count), from: routes.prefix(count))`. The initialiser
+requires the prefix to contain exactly `count` entries, exposing a shared
+bound for sequential traversal and collection access. A separately shaped
+producer that forwards to an array-backed source, such as an optional route
+with an identity fallback, can retain checks on each read. If measurements show
+that those checks matter, use a borrowed buffer-backed source and keep the
+entire drain within the buffer's lifetime. Matching the route's shape does
+not validate the coordinates stored in it.
+
 Using `@inlinable` exposes a function body as part of a module's public binary
 interface. Apply it deliberately: declarations referenced by that body must
 also be public or `@usableFromInline`, and later implementation changes may be

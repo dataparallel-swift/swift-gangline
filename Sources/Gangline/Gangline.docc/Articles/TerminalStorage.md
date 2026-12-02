@@ -153,7 +153,8 @@ scratch layout.
 the sink reads the current destination value once, computes
 `combining(current, incoming)`, then writes the result back. The stored and
 incoming types may differ. Construction does not evaluate the endpoints,
-allocate storage, snapshot contents or change their ownership behaviour.
+allocate an element buffer, snapshot contents or change their ownership
+behaviour.
 
 For example, use `Push(into: view, combining: +)` to add contributions to existing
 values, or `combining: -` to subtract them. Routing remains independent: scatter
@@ -174,6 +175,14 @@ endpoint neither initialises nor clears storage.
 Use ``Push/synchronized(using:)`` with an explicit ``LockTable`` to protect the
 destination before scatter routing. <doc:SynchronizedUpdates> shows parallel
 updates and explains lock layout, ordering and aliasing responsibilities.
+
+For performance-sensitive rank-two pipelines, check the generated code. Swift
+6.2.4, 6.3.3 and 6.4.3 can retain indirect calls through a paired view even when
+both endpoints are visible. For replacing writes, pass `Push(shape:into:)` directly
+instead of constructing a view just to access its `sink`. For a combining
+update, keep the read, operation and write in one `Push(shape:consume:)`
+closure. The closure must preserve the storage lifetime and synchronisation
+requirements above.
 
 The combiner throws the sink's typed `Failure`. If it throws, that consumption
 does not call the replacing sink. Earlier writes remain, and combiner side

@@ -77,6 +77,50 @@ public func visibleRankTwoDrain(
     Pull(shape: shape, from: input).map { $0 + 1 }.drain(into: output, using: .sequential())
 }
 
+public func visibleRankTwoBufferSink(
+    _ rows: Int, _ output: UnsafeMutableBufferPointer<Float>
+) {
+    let shape = Shape(rows, 8)
+    let input = Pull(shape: shape) { Float($0[0]) + Float($0[1]) }
+    Push(shape: shape, into: output).drain(from: input, using: .sequential())
+}
+
+public func visibleRankTwoViewSink(
+    _ rows: Int, _ output: UnsafeMutableBufferPointer<Float>
+) {
+    let shape = Shape(rows, 8)
+    let input = Pull(shape: shape) { Float($0[0]) + Float($0[1]) }
+    let view = MutableStorageView(shape: shape, buffer: output)
+    view.sink.drain(from: input, using: .sequential())
+}
+
+public func visibleRankTwoViewScatter(
+    _ rows: Int, _ routes: UnsafeBufferPointer<Int>, _ output: UnsafeMutableBufferPointer<Float>
+) {
+    let shape = Shape(rows, 8)
+    let input = Pull(shape: shape) { Float($0[0]) + Float($0[1]) }
+    let view = MutableStorageView(shape: shape, buffer: output)
+    let updating = Push(into: view, combining: +)
+    nonisolated(unsafe) let routes = routes
+    let indices = Pull(shape: shape) { index in Index(routes[index[0]], index[1]) }
+    scatter(into: updating, at: indices).drain(from: input, using: .sequential())
+}
+
+public func visibleRankTwoDirectCombiningScatter(
+    _ rows: Int, _ routes: UnsafeBufferPointer<Int>, _ output: UnsafeMutableBufferPointer<Float>
+) {
+    let shape = Shape(rows, 8)
+    precondition(output.count == shape.size, "buffer count must equal the shape size")
+    let input = Pull(shape: shape) { Float($0[0]) + Float($0[1]) }
+    nonisolated(unsafe) let routes = routes
+    nonisolated(unsafe) let output = output
+    let updating = Push(shape: shape) { index, value in
+        output[shape.linearize(index)] += value
+    }
+    let indices = Pull(shape: shape) { index in Index(routes[index[0]], index[1]) }
+    scatter(into: updating, at: indices).drain(from: input, using: .sequential())
+}
+
 public func visibleRankOneDecode(_ shape: Shape<1>, _ offset: Int) -> Int {
     shape.delinearize(offset)[0]
 }

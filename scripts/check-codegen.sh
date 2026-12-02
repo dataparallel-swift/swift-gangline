@@ -208,6 +208,25 @@ for operation in load store fadd; do
   [[ "${actual}" == "${expected}" ]] || fail "combining update has different ${operation} counts from its direct loop control"
 done
 
+for marker in visibleRankTwoBufferSink visibleRankTwoDirectCombiningScatter; do
+  direct="$(extract_mangled_function "${marker}")"
+  [[ -n "${direct}" ]] || fail "${marker} probe marker is missing"
+  if grep -Eq 'call [^@]* %[[:alnum:]_.]+\(|swift_allocObject|swift_slowAlloc|swift_retain|swift_release' <<<"${direct}"; then
+    fail "${marker} retained indirect calls, closure allocation or ownership overhead"
+  fi
+  grep -Eq 'store (float|<[0-9]+ x float>)' <<<"${direct}" || fail "${marker} did not expose its output write"
+done
+RANK_TWO_VIEW_NOTES=()
+for marker in visibleRankTwoViewSink visibleRankTwoViewScatter; do
+  # See docs/RANK-TWO-STORAGE-FUSION.md. Report surviving closures without
+  # requiring that the compiler retain them.
+  paired="$(extract_mangled_function "${marker}")"
+  [[ -n "${paired}" ]] || fail "${marker} probe marker is missing"
+  allocations="$(grep -Ec 'call .*@swift_(allocObject|slowAlloc)' <<<"${paired}" || true)"
+  indirect="$(grep -Ec 'call [^@]* %[[:alnum:]_.]+\(' <<<"${paired}" || true)"
+  RANK_TWO_VIEW_NOTES+=("${marker}: ${allocations} closure allocation site(s), ${indirect} indirect call site(s)")
+done
+
 [[ -n "${COMBINING_REPLACEMENT_IR}" ]] || fail "combining replacement probe marker is missing"
 if grep -Eq '[[:space:]]load[[:space:]]|call [^@]* %[[:alnum:]_.]+\(|alloca|swift_allocObject|swift_slowAlloc|swift_retain|swift_release' <<<"${COMBINING_REPLACEMENT_IR}"; then
   fail "numeric combining replacement retained its unused read or closure overhead"
@@ -359,6 +378,8 @@ printf '  contrazip/contramap arities four through six: component writes/auxilia
 printf '  synchronous terminal: visible output loop, no indirect calls or closure ownership overhead\n'
 printf '  index conversion: no rank-one division; rank-two synchronous drain: %s\n' "${RANK_TWO_NOTE}"
 printf '  combining sinks: fused update/scatter, direct-loop load/add/store counts; numeric unused read erased, reference replacement matches direct ownership counts\n'
+printf '  direct rank-two storage sinks: visible writes, no indirect calls or closure overhead\n'
+printf '  %s (diagnostic)\n' "${RANK_TWO_VIEW_NOTES[@]}"
 printf '  synchronous Array: %s\n' "${ARRAY_NOTE}"
 printf '  synchronous reductions: %s\n' "${REDUCTION_NOTE}"
 printf '  lazy axis reductions: visible rank-two/three folds and mapped writes, no closure overhead\n'

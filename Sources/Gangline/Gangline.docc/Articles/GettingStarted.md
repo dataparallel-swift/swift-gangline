@@ -4,18 +4,18 @@ Create, transform, and materialise a lazy Gangline source.
 
 ## Overview
 
-Add the `Gangline` product for the user-facing API and at least one backend
-product for execution. While the package is unreleased, a SwiftPM target can
-depend on the development branch:
+Add a package dependency using the Git repository URL from which you have
+access to the release. This requirement accepts patches in the 0.1 series:
 
 ```swift
 .package(
-    url: "https://github.com/dataparallel-swift/swift-gangline.git",
-    branch: "main"
+    url: "<repository-url>",
+    .upToNextMinor(from: "0.1.0")
 )
 ```
 
-Add both products to the target that uses them:
+Add the `Gangline` product for the user-facing API and a backend product to
+the target that executes the pipeline:
 
 ```swift
 .executableTarget(

@@ -8,9 +8,9 @@ combine into a single force that moves the load. Here, independent indexed
 computations combine into one pipeline and are driven by a selected backend.
 
 > [!IMPORTANT]
-> Gangline is under active development. The core model, index-local combinators,
-> ordered axis folds, and whole-source tree and chunk reductions are in place.
-> Further collectives and compiler-lowered accelerator backends remain future work.
+> Gangline is pre-1.0. Patch releases are intended to be source-compatible;
+> minor releases may make breaking changes. There is no ABI stability promise.
+> The built-in backends run on CPUs; accelerator backends are not part of 0.1.0.
 
 ## Products
 
@@ -24,17 +24,18 @@ computations combine into one pipeline and are driven by a selected backend.
 ## Requirements
 
 - Swift 6.2 or later
-- macOS 26 or Linux
+- macOS 26 or Linux (Ubuntu 24.04 Noble is the reference Linux environment)
 
 ## Adding Gangline
 
-Until the package has a tagged release, depend on `main`:
+Use the Git repository URL from which you have access to the release. Replace
+`<repository-url>` below to track the 0.1 patch series without adopting 0.2:
 
 ```swift
 dependencies: [
     .package(
-        url: "https://github.com/dataparallel-swift/swift-gangline.git",
-        branch: "main"
+        url: "<repository-url>",
+        .upToNextMinor(from: "0.1.0")
     ),
 ]
 ```
@@ -50,6 +51,10 @@ Add the user-facing library and an execution backend to your target:
     ]
 )
 ```
+
+The [compiled getting-started example](Snippets/GettingStarted.swift) builds a
+rank-two source and materialises it with the sequential backend. See the
+[release notes](CHANGELOG.md#010) for the scope of 0.1.0 and toolchain caveats.
 
 ## Documentation
 

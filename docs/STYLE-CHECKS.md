@@ -59,6 +59,8 @@ no corresponding bans. We retain the pinned defaults rather than replacing
 them with a new large rule list in this change. Review proposed diffs when
 upgrading the formatter; a lint pass is not a semantic-equivalence proof.
 
-The header uses a fixed year so reproducibility does not depend on the date.
+The source header uses the fixed year 2026. Do not use the formatter's
+`{year}` token: it expands to the current year and can make a formatting check
+fail without any source change.
 
 Rule definitions: [SwiftFormat 0.64.0 rules](https://github.com/nicklockwood/SwiftFormat/blob/0.64.0/Rules.md).

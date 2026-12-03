@@ -123,7 +123,7 @@ ASan/TSan runs pass on stock 6.3.3.
 
 ### Orchestration Follow-Up
 
-The subsequent sibling-inspired rewrite removes intermediate source/sink
+The subsequent rewrite removes intermediate source/sink
 reconstruction from tree passes and the chunk final pass. The
 [allocation investigation](REDUCTION-OPTIMIZATION.md) owns its newer measurements,
 source fingerprints, matched serial controls and full-program evidence. Earlier

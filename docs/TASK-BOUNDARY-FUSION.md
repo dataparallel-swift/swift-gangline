@@ -1,10 +1,8 @@
 # Task-Boundary Fusion: Evidence and Rejected Approaches
 
-This focused document preserves the historical task-boundary experiments and technical
-model. Local task tracking owns live status, next experiments and open decisions;
-this document owns the durable technical evidence. Measurements below are
-machine-local historical evidence, not current validation. The adapter has a
-separate isolated Par vectorisation fixture.
+This investigation records experiments on closure specialisation across task
+boundaries. Measurements below are historical evidence from one host, not
+current validation.
 
 ## Goal
 
@@ -30,7 +28,8 @@ SWIFT_SCRATCH_PATH=/tmp/gangline-par-benchmark \
   scripts/run-benchmarks-linux.sh --filter "direct body" --samples 10
 ```
 
-Use the Linux validation wrapper to run checks on the current package.
+Use the [Linux validation wrapper](VALIDATION.md) to run checks on the current
+package. The historical measurements used the platforms noted below.
 
 ### 2. Stored `Pull` producer graph
 
@@ -259,7 +258,6 @@ therefore two opportunities:
 The first change is useful but insufficient without the second.
 
 
-A concrete generic producer
-representation would be a broader API/representation spike, while CPU kernel
-extraction may share machinery with GPU lowering. A stable async-child IR check
-would help qualify these approaches.
+A concrete generic producer representation would require a broader API
+experiment, while CPU kernel extraction may share machinery with GPU lowering.
+A stable async-child IR check would help validate either approach.

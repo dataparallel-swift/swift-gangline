@@ -72,7 +72,7 @@ reassociate the ordered inner loop.
 
 2026-11-13, stock Swift 6.3.3 Noble, AArch64 Linux Podman VM, sixteen active
 logical processors and sixteen requested tasks. The measured source included
-the initial axis-fold implementation; no experimental compiler patches. Values
+the initial lazy axis fold; no experimental compiler patches. Values
 below are median-of-three process medians, 31 samples per process, in ns/input
 element. Each pair is **library / raw**, with no concurrent build or sampling.
 

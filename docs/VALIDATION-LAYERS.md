@@ -1,7 +1,7 @@
 # Validation Script Layers
 
-This page explains how the validation scripts fit together. For commands, prerequisites,
-overrides and CI matrices, use [Local and CI Validation](VALIDATION.md).
+This page explains how the validation scripts fit together. For commands,
+prerequisites, overrides and CI matrices, use [Local and CI Validation](VALIDATION.md).
 
 ## Call graph
 
@@ -35,7 +35,9 @@ build-docs.sh [--serve]
 ```
 
 The leaves listed under the runner are alternative dispatched commands, not a
-sequence. The workflow runs shell regressions and preflight separately, and defines native macOS and documentation jobs. Consumer and codegen scripts are
+sequence. The workflow runs the shell regressions and preflight separately
+from the Linux test matrix and defines native macOS and documentation jobs.
+Consumer and codegen scripts are
 host-native tools: invoke them through the runner for Linux execution from macOS.
 The strict docs leaf performs its own host extraction/path translation when
 called directly from macOS. Re-entry terminates at the Linux branch; a leaf never

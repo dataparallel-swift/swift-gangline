@@ -22,8 +22,9 @@ scripts/run-benchmarks-linux.sh --filter 'reduction shaped /' --samples 31
 ```
 
 On Noble AArch64 the following are median ns/element, across three process
-medians of 31 samples. The baseline uses the original traversal; the intermediate had the
-checked decoder and Seq traversal changes but not the counted chunk fold.
+medians of 31 samples. The clean source used the original traversal; the
+intermediate had the checked decoder and Seq traversal changes but not the
+counted chunk fold.
 This table captures the initial counted fold; the local-loop recheck follows.
 
 | Swift | Chunked input | Clean | Decoder/Seq only | Counted fold | Flat control |
@@ -70,7 +71,10 @@ the rewrite. This is not evidence of general endpoint fusion on 6.4.
 
 ## Method
 
-On 29 October 2026, an external benchmark isolated reduction overhead from the surrounding differentiation program.
+On 29 October 2026, an external differentiation benchmark isolated reduction
+overhead from the surrounding program. Those fixtures are not part of this
+package. The results here are historical; the commands below reproduce the
+in-tree comparisons, not the external results.
 
 Reproduced on stock Swift 6.3.3, Noble Linux/AArch64 through Podman, 16 active
 logical processors. Timing and allocation runs are separate. No builds or other
@@ -157,8 +161,8 @@ Swift 6.4 retains generic buffer endpoint reabstraction thunks and eleven
 closure allocations per fixture. Codegen checks explicitly report and cap
 that ceiling, not claim fusion. Explicit `throws(Failure)` annotations removed
 some conversion layers but did not restore fusion; this trial is not retained.
-Swift 6 language mode alone did not fix it. Recovering fusion requires weighing the
-tradeoff against reintroducing duplicated nonthrowing initialiser bodies.
+Swift 6 language mode alone did not fix it. Avoiding the thunks may need to be
+weighed against reintroducing duplicated nonthrowing initialiser bodies.
 
 ## Par Sanity Check
 
@@ -197,31 +201,18 @@ of separately measured stages.
 
 ## Reproduction and Evidence
 
-The external benchmark is not included in this repository. Historical logs were retained under `.build/reduction-diagnostic/`:
-`before/`, `direct-final/` (chunk-final-only experiment) and `direct-passes/`.
-Each contains isolated `timings.jsonl`/`allocations.jsonl`; whole-program records
-use `full-*` names. `serial-visible.log` contains the separate serial control.
-
-Upstream commands:
+In-tree serial benchmarks and validation:
 
 ```sh
-python3 scripts/summarize-reduction-probe.py PATH/TO/timings.jsonl PATH/TO/allocations.jsonl
 scripts/run-benchmarks-linux.sh --filter 'reduction serial' --samples 31
 scripts/check-linux.sh --scratch-root .build/reduction-optimization-checks tests codegen asan tsan
 scripts/check-linux.sh --swift 6.2.4 --scratch-root .build/reduction-optimization-checks tests codegen -- --filter ReductionTests
 scripts/check-linux.sh --swift 6.4.0 --scratch-root .build/reduction-optimization-checks tests codegen -- --filter ReductionTests
 ```
 
-The summary helper excludes audit-run timings and reports pooled medians;
-time fields are converted to microseconds. Audit control remains the sibling
-script's responsibility.
-
-The historical results were measured with the direct scratch passes and final fold described above.
-
-The names below identify the measured snapshots. Live algorithm files are now
-`Sources/Gangline/Collectives/Reduce/ReduceTree.swift` and `ReduceChunks.swift`
-in the same directory; the recorded historical hashes are not rewritten for
-subsequent naming or source cleanup.
+The measured source included the direct scratch passes and direct final fold
+described above. The names and hashes below identify historical snapshots, not
+the current files under `Sources/Gangline/Collectives/ReduceAll/`.
 
 Measured SHA-256:
 
@@ -240,9 +231,8 @@ improvement. The separate Par capture/codegen investigation remains active.
 
 ## Follow-Up: Client Adapter Specialisation
 
-Reviewed the sibling's `docs/REDUCTION-SPECIALIZATION.md`, adapter sources,
-controlled SpecializationProbe and retained IR summary. These are reported
-sibling results, not an independently repeated upstream timing run.
+This follow-up reviewed the external benchmark's adapter and optimised IR.
+These are reported client results, not an independently repeated in-tree run.
 
 The source change is `@inline(__always)` on the two small storage adapters
 `upstreamTreeSum` and `upstreamChunkSum`, not an upstream terminal change.
@@ -269,5 +259,6 @@ The remaining approximately 7% is **whole-program tree versus its matched tree
 control**, not an isolated reduceTree measurement or tree versus chunks.
 Different tree/chunk grouping remains intentional. Bounds/overflow checks,
 first/later-level specialisation, alias analysis and vectorisation are candidates
-for investigation, not established explanations. The Swift 6.4 endpoint issue is separate. Serial results
-do not settle Par task capture, async boundaries or GPU/compiler-AD lowering.
+for investigation, not established explanations. The Swift 6.4 endpoint
+issue is separate. Serial results do not settle Par task capture, async
+boundaries or GPU/compiler-AD lowering.

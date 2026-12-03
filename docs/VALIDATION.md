@@ -198,7 +198,17 @@ authoritative Linux validation.
 
 ## CI hosts
 
-The hosted workflow is defined in [GitHub Actions](../.github/workflows/ci.yml).
+The [GitHub Actions workflow](../.github/workflows/ci.yml) defines a Noble
+Swift matrix for debug/release tests, external consumers and codegen. A
+designated toolchain runs benchmark smoke tests and separate ASan and TSan
+jobs. Preflight runs the dependency-free validation-script tests with fake
+native and container dispatchers.
+
+Linux jobs call `check-linux.sh` with the same warnings-as-errors and serial
+TSan test scheduling used locally. Backend child tasks still run concurrently.
+Jobs upload per-check logs from `.build/ci-logs/`, including on failure. No
+nested container runtime is needed. Debug and release checks use separate
+scratch paths and log names.
 
 The hosted TSan job sets `vm.mmap_rnd_bits=28` on its disposable Linux VM
 before starting the Noble container. This allows TSan to reserve its shadow
@@ -224,8 +234,8 @@ The nested `check-slot-lock-codegen.sh` gate qualifies public atomic-cell and
 bitmap lock scopes and synchronised Push drains against separate raw controls.
 It requires visible acquire/update/release operations and rejects per-loop ARC,
 allocation and indirect calls; owner retention around an entire drain is allowed.
-External consumer checks also compile and execute the production radiation
-spelling with one gathered and five aligned SIMD sources and an ordinary
+External consumer checks also compile and execute a pipeline with one gathered
+and five aligned SIMD sources and an ordinary
 six-parameter mapping closure. Rank-two/three lazy
 axis-fold probes additionally require the
 ordered fold and mapped final write to remain visible without closure overhead.
@@ -243,4 +253,7 @@ synchronous workload IR without collecting timings. Temporary whole-module
 captures are removed after success and retained with a diagnostic path on failure
 under the selected codegen scratch directory; timing comparisons remain informational.
 
-The workflow owns runner setup and matrices; validation behaviour belongs to the shared scripts.
+The workflow also defines native macOS tests, consumer and codegen checks,
+and a documentation build with Xcode. Strict Linux DocC conversion is
+available locally with snippet extraction or a supplied graph. The workflow
+owns runner setup and matrices; shared scripts own validation behaviour.

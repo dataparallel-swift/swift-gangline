@@ -49,8 +49,8 @@ or 128 bytes. Every benchmark case specifies its layout explicitly; the compact
 constructor conveniences are baseline layouts, not performance-tuning choices.
 
 The benchmark-only graph factory remains always-inlined to expose the graph
-inside each child. This is not an opaque graph passed through Par's task boundary
-and does not test fusion across that boundary. Correctness tests separately execute real Par drains.
+inside each child. This does not test fusion across Par's task boundary with
+an opaque graph. Correctness tests separately execute real Par drains.
 
 ## Representative Results
 

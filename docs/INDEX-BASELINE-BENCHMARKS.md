@@ -1,6 +1,8 @@
 # Multidimensional Index baselines
 
-These library/raw numbers are not alias/wrapper differences.
+These library/raw numbers are not alias/wrapper differences. The
+[accessor ablations](INDEX-WRAPPER-ABLATIONS.md) describe the source change
+that recovered fusion in the wrapper.
 
 ## Purpose
 
@@ -80,9 +82,8 @@ medians, not individual sample distributions.
 
 ## Alias baseline (2026-11-12)
 
-New benchmark and validation hooks over the original representation;
-unrelated experimental files did not affect the results. Production sources, including
-`Index = InlineArray`, are unchanged. Official Noble Swift images, AArch64
+The benchmark and validation hooks were added without changing production
+sources, which still used `Index = InlineArray`. Official Noble Swift images, AArch64
 Linux under Podman, 16 guest logical processors, no affinity or allocator
 overrides. Swift 6.4.0 image reports `swift-6.4-RELEASE`. No experimental
 compiler was used. Validation/build jobs did not overlap sampling.
@@ -138,8 +139,8 @@ For the wrapper experiment, keep these workloads/control algorithms fixed,
 repeat with the same compiler and task count, and compare old/new binaries in
 alternating fresh processes. Compare absolute ns/element and the raw controls
 as drift indicators. Inspect IR/capture/calling-convention differences even
-when timing noise masks a change. Adding an axis fold is separate work;
-it is not required to make this comparison.
+when timing noise masks a change. An axis fold is not required to make this
+comparison.
 
 ## Counted Seq traversal (2026-11-25)
 

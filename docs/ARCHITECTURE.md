@@ -309,7 +309,8 @@ therefore retain direct implementations pending that broader comparison.
 
 The exploratory models are not maintained package code. Production typed-effect
 tests, compiled snippets, external consumer fixtures and the codegen gate cover
-the selected design. See the validation guide for the maintained checks and their toolchain coverage.
+the selected design. See [validation](VALIDATION.md) for the maintained checks
+and their toolchain coverage.
 
 Initial GPU exploration assumes unified memory with runtime allocation
 interposition. That does not settle device-only allocations, transfers or

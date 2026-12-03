@@ -103,8 +103,8 @@ in the unrolled loop. The other two have neither.
 
 ## Downstream impact
 
-A copy of the downstream SIMD-lane probe ran against the unmodified
-paired-view implementation on the same Noble AArch64 host. It checks outputs against
+A copy of a downstream SIMD-lane probe ran against the original paired-view
+implementation on the same Noble AArch64 host. It checks outputs against
 the SIMD reference. The figures are best of 40, in ns/lane over 2^20 lanes;
 they are a diagnostic, not portable throughput estimates.
 

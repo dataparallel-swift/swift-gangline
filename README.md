@@ -109,6 +109,9 @@ Native macOS builds and tests remain supported. See the
 [validation instructions](docs/VALIDATION.md) for shared configuration, scratch
 paths, container commands and the macOS checks.
 
-See the [CI coverage](docs/VALIDATION.md#ci-hosts) for the hosted checks.
+The [CI workflow](.github/workflows/ci.yml) defines Linux and macOS debug
+and release tests, Linux sanitiser jobs, external consumer checks, optimised
+code generation, benchmark smoke tests, preflight and documentation builds.
+See the [CI coverage](docs/VALIDATION.md#ci-hosts).
 
 Gangline is available under the [Apache License 2.0](LICENSE).

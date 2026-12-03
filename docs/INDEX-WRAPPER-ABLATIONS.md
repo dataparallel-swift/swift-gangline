@@ -34,7 +34,8 @@ extra storage, nor that error-convention changes are required.
 
 ## Matrix (2026-11-13)
 
-Base: the original InlineArray representation plus the wrapper candidate and its benchmark fixture.
+Base: the original InlineArray representation plus the wrapper candidate and
+its benchmark fixture.
 Official Swift 6.4.0 Noble image (`swift-6.4-RELEASE`), AArch64 Linux under
 Podman, 16 guest processors. Each variant was changed independently in a
 disposable copy under `.build/index-ablation-6.4/workspace`, starting from its
@@ -99,9 +100,8 @@ The latter is rejected for its rank-three stack slots, allocation and producer
 call, despite recovering the rank-two case. Absence of indirect calls in a
 caller with an out-of-line drain is not evidence that its callees are fused.
 
-The strict assertion is available for regression checking; integration into
-the standard CI codegen entry point remains part of the final adoption
-slice. Existing constructor guards alone are insufficient.
+The strict assertion checks the workload directly. Existing constructor guards
+alone are insufficient.
 
 ## Throughput confirmation
 
@@ -161,7 +161,7 @@ container, as noted in the baseline report.
 Ordinary literal construction on 6.2 remains a separate limitation: the existing
 opaque bare-literal temporary-storage guard still fails, without being relaxed
 (`.build/index-wrapper-forwarding-codegen-6.2.4.log`). Static length checking,
-literal policy and CI integration remain separate decisions. They are not
-reasons to discard this accessor fix or to require an upstream compiler change
+literal policy and CI integration were separate decisions. They did not
+require discarding this accessor fix or waiting for an upstream compiler change
 for the demonstrated multidimensional fusion problem. The candidate remains
 uncommitted; no forced-inline diagnostics were retained.

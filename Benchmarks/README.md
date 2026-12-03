@@ -137,7 +137,9 @@ the public AtomicLockTable and BitmapLockTable. `--tests` runs the root lock-tab
 suite and a separate standard-Mutex substitution control; `--codegen` checks
 optimised cross-module loops. Only the raw control module enables testable access;
 the public protocol and providers are exercised with ordinary release visibility.
-The standard-Mutex substitution control has a narrow Linux TSan exclusion for an upstream runtime issue. Current usage belongs in
+The standard-Mutex substitution control has a narrow Linux TSan exclusion for
+[an upstream runtime issue](https://github.com/swiftlang/swift/issues/94511).
+Current usage belongs in
 [Synchronised Updates](../Sources/Gangline/Gangline.docc/Articles/SynchronizedUpdates.md).
 The [public lock-table measurements](../docs/LOCK-TABLE-BENCHMARKS.md) compare
 bitmap word sharing, padding and the matched scoped/Push paths.

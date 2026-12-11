@@ -4,12 +4,11 @@ Create, transform, and materialise a lazy Gangline source.
 
 ## Overview
 
-Add a package dependency using the Git repository URL from which you have
-access to the release. This requirement accepts patches in the 0.1 series:
+Add the GitHub package dependency to accept patches in the 0.1 series:
 
 ```swift
 .package(
-    url: "<repository-url>",
+    url: "https://github.com/dataparallel-swift/swift-gangline.git",
     .upToNextMinor(from: "0.1.0")
 )
 ```

@@ -4,13 +4,14 @@
 
 Gangline is a Swift library for fused data-parallel computations. In a sled-dog
 team, every dog's harness clips into the gangline, and their separate pulls
-combine into a single force that moves the load. Here, independent indexed
-computations combine into one pipeline and are driven by a selected backend.
+combine into a single force that moves the load.
 
-> [!IMPORTANT]
-> Gangline is pre-1.0. Patch releases are intended to be source-compatible;
-> minor releases may make breaking changes. There is no ABI stability promise.
-> The built-in backends run on CPUs; accelerator backends are not part of 0.1.0.
+Computations are *polarised*: a `Pull` source produces an element on demand at an
+index, and a `Push` sink consumes an element at an index. Combinators transform
+values and indices without allocating intermediate structures. A terminal
+operation hands the index space to a backend, which runs the composed pipeline.
+See [Pull and Push](Sources/Gangline/Gangline.docc/Articles/PullAndPush.md)
+for the model.
 
 ## Products
 
@@ -28,13 +29,12 @@ computations combine into one pipeline and are driven by a selected backend.
 
 ## Adding Gangline
 
-Use the Git repository URL from which you have access to the release. Replace
-`<repository-url>` below to track the 0.1 patch series without adopting 0.2:
+Add the GitHub package URL to track the 0.1 patch series without adopting 0.2:
 
 ```swift
 dependencies: [
     .package(
-        url: "<repository-url>",
+        url: "https://github.com/dataparallel-swift/swift-gangline.git",
         .upToNextMinor(from: "0.1.0")
     ),
 ]
@@ -71,6 +71,9 @@ URLs. It also compiles and runs every source example before building the
 documentation.
 
 ## Development
+
+On a supported macOS or Linux toolchain, use `swift build` and `swift test`
+for a native build and test run.
 
 Linux is the authoritative development environment. The Linux scripts run
 directly on Linux and use a pinned Noble Swift container through Podman on macOS:
@@ -118,5 +121,8 @@ The [CI workflow](.github/workflows/ci.yml) defines Linux and macOS debug
 and release tests, Linux sanitiser jobs, external consumer checks, optimised
 code generation, benchmark smoke tests, preflight and documentation builds.
 See the [CI coverage](docs/VALIDATION.md#ci-hosts).
+
+See [Contributing](CONTRIBUTING.md) to submit changes and the
+[security policy](SECURITY.md) to report a vulnerability privately.
 
 Gangline is available under the [Apache License 2.0](LICENSE).

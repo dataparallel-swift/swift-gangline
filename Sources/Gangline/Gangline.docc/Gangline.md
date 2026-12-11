@@ -23,6 +23,10 @@ a pipeline.
 > and segmented folds, and whole-source tree and chunk reductions are in place. Further
 > collectives and compiler-lowered accelerator backends remain future work.
 
+Combining and synchronised sinks, indexed gather and scatter, and segmented
+expansion are early APIs. Review their storage and routing contracts before
+using them in parallel pipelines.
+
 ## Topics
 
 ### Essentials

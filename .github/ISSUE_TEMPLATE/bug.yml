@@ -1,0 +1,34 @@
+name: Bug report
+description: Report incorrect behaviour, a compiler failure or a performance regression.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report suspected vulnerabilities privately using the [security policy](https://github.com/dataparallel-swift/swift-gangline/security/policy).
+  - type: textarea
+    id: behaviour
+    attributes:
+      label: What happened?
+      description: Describe what you observed and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: How can we reproduce it?
+      description: Share a minimal example or steps. For performance reports, include the backend, build configuration, workload and the baseline you compared against.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include the Gangline version or commit, the output of `swift --version`, and your operating system and architecture.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Relevant diagnostics (optional)
+      description: Include only the relevant output and remove credentials or sensitive data.
+      render: text

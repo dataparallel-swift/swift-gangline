@@ -45,7 +45,7 @@ jobs:
         swift:
           - "6.2.4"
           - "6.3.3"
-          - "6.4.0"
+          - "6.4.3"
     container:
       image: docker.io/library/swift:${{ matrix.swift }}-noble
     steps:

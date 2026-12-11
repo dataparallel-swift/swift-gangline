@@ -57,7 +57,7 @@ scripts/run-linux.sh swift --version
 scripts/run-linux.sh scripts/test-consumers.sh
 scripts/run-linux.sh scripts/check-codegen.sh
 scripts/run-linux.sh --configuration debug scripts/test-linux.sh --filter TransposeTests
-scripts/run-linux.sh --swift 6.4.0 --log .build/swift-6.4-tests.log scripts/test-linux.sh
+scripts/run-linux.sh --swift 6.4.3 --log .build/swift-6.4-tests.log scripts/test-linux.sh
 ```
 
 `SWIFT_IMAGE` selects a container image only; native Linux continues to use its
@@ -77,7 +77,7 @@ Existing environment-based invocations continue to work.
 
 ```console
 scripts/check-linux.sh docs
-scripts/check-linux.sh --swift 6.4.0 docs
+scripts/check-linux.sh --swift 6.4.3 docs
 scripts/check-docs-linux.sh --help
 ```
 
@@ -134,7 +134,7 @@ Relative paths are resolved from the repository root on both platforms.
 
 ```console
 SWIFT_SCRATCH_PATH=/workspace/.build/linux/swift-6.4-release \
-  SWIFT_IMAGE=docker.io/library/swift:6.4.0-noble scripts/test-linux.sh
+  SWIFT_IMAGE=docker.io/library/swift:6.4.3-noble scripts/test-linux.sh
 ```
 
 `CONTAINER_HOSTNAME` overrides the container hostname. The runner forwards the

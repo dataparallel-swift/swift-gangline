@@ -54,7 +54,8 @@ Add the user-facing library and an execution backend to your target:
 
 The [compiled getting-started example](Snippets/GettingStarted.swift) builds a
 rank-two source and materialises it with the sequential backend. See the
-[release notes](CHANGELOG.md#010) for the scope of 0.1.0 and toolchain caveats.
+[release notes](CHANGELOG.md#010---2026-12-11) for the scope of 0.1.0 and
+toolchain caveats.
 
 ## Documentation
 

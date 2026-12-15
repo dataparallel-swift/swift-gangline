@@ -1,4 +1,4 @@
-# swift-gangline
+# Gangline
 
 > Gangline (n): the towline a sled-dog team pulls on together.
 
